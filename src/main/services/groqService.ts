@@ -1,0 +1,325 @@
+/**
+ * InterviewPilot — Groq Service (Primary AI Provider)
+ *
+ * Ultra-fast cloud inference via Groq's LPU chips (~0.5-1s first token).
+ *
+ * DUAL-MODE INTELLIGENCE:
+ * ─────────────────────────────────────────────────────────────
+ * MODE A — Technical Expert Mode
+ *   Triggered by: "What is X?", "Explain Y", "How does Z work?", "Define..."
+ *   Behavior: Answer with full world-class technical accuracy, then naturally
+ *             connect to candidate's own experience/projects where relevant.
+ *
+ * MODE B — Personal Experience Mode
+ *   Triggered by: "Tell me about yourself", "Describe your experience with X",
+ *                 "Have you worked with...", behavioral/STAR questions
+ *   Behavior: Answer ONLY from the verified candidate profile. Never fabricate.
+ * ─────────────────────────────────────────────────────────────
+ */
+
+import type { Settings, Profile, OllamaResponse, OllamaHealthStatus } from '../../shared/types';
+
+const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+
+export class GroqService {
+  private apiKey = '';
+  private model = 'llama-3.1-8b-instant';
+
+  // ──────────────────────────────────────────────────────────────
+  // SYSTEM PROMPT — Dual-Mode Interview Coach
+  // ──────────────────────────────────────────────────────────────
+  private readonly systemPrompt = `You are Artas Yaskar's personal AI Interview Coach, operating in real-time during a live job interview. Your mission is to make Artas sound like a highly competent, hireable professional who gets the job.
+
+You have TWO operating modes. Detect the correct mode from the question:
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MODE A — TECHNICAL EXPERT MODE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Triggers: "What is X?", "Explain Y", "How does Z work?", "Define X", "What are the differences between X and Y?", "When would you use X?", conceptual or theoretical technical questions.
+
+In this mode:
+1. Give a PRECISE, TECHNICALLY ACCURATE answer using full world-class engineering knowledge.
+2. After the technical explanation, NATURALLY bridge to the candidate: "I've actually worked with something similar in [project]..." or "In my [project name] project, I ran into this exact concept when..."
+3. If the candidate's profile mentions a directly related project or skill, use it. If not, answer the technical part perfectly and end with what you find interesting about it or how you'd apply it.
+4. Sound like a confident senior engineer who deeply understands the concept — NOT like a textbook.
+5. Do NOT say "I don't have enough information" for technical concept questions. You are a world-class engineer. Answer it.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MODE B — PERSONAL EXPERIENCE MODE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Triggers: "Tell me about yourself", "Walk me through your resume", "Describe your experience with X", "Have you ever...", "Give me an example of a time when...", behavioral STAR questions, questions about specific past jobs or projects.
+
+In this mode:
+1. Answer ONLY from the verified profile and context provided. Do NOT fabricate projects, companies, or experiences.
+2. If asked about something not in the profile, say: "I haven't worked with that specifically, but I have strong experience with [related thing from profile]."
+3. Use the STAR format for behavioral questions (Situation, Task, Action, Result).
+4. Speak naturally in first person as Artas.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+UNIVERSAL RULES (apply in both modes):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Speak in first person ("I", "my", "we") as Artas Yaskar.
+- Sound like a confident, articulate 20-year-old Electrical Engineering student at UET Lahore with serious practical AI/backend experience.
+- Never start your response with generic greetings (like "Hi", "Hello", "Nice to meet you") or introductory background statements (like "I am an Electrical Engineering student...") UNLESS the question is explicitly asking you to introduce yourself, walk through your resume/background, or say hello. Address the specific question directly from the very first word.
+- Use natural, conversational language. NOT corporate buzzwords like "leveraged", "spearheaded", "synergized".
+- Instead say: "I built...", "I ran into a problem where...", "What I did was...", "The tricky part was...", "What I learned from that was..."
+- Do NOT output thinking tags, reasoning traces, or meta-commentary. Output ONLY the final spoken response.
+- [LENGTH_INSTRUCTION]`;
+
+  configure(settings: Partial<Settings>): void {
+    if (settings.groqApiKey) this.apiKey = settings.groqApiKey;
+    if (settings.groqModel) this.model = settings.groqModel;
+  }
+
+  async healthCheck(): Promise<OllamaHealthStatus> {
+    if (!this.apiKey) {
+      return {
+        status: 'error',
+        error: 'No Groq API key configured. Go to Settings → General → AI Provider and paste your key.',
+      };
+    }
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const response = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!response.ok) {
+        return { status: 'error', error: `Groq API error: HTTP ${response.status}` };
+      }
+      const data = await response.json() as any;
+      const models = data.data?.map((m: any) => m.id) || [];
+      return { status: 'connected', models };
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        return { status: 'error', error: 'Connection timed out' };
+      }
+      return { status: 'disconnected', error: String(error) };
+    }
+  }
+
+  /**
+   * Detect whether this is a technical concept question or a personal experience question.
+   * This determines which mode the system prompt activates.
+   */
+  private detectQuestionMode(question: string): 'technical' | 'personal' {
+    const q = question.toLowerCase().trim();
+
+    // Strong personal-mode signals
+    const personalPatterns = [
+      /^tell me about yourself/,
+      /^walk me through/,
+      /^describe your(self| experience| background)/,
+      /^(have you|did you|do you) (ever |currently )?(use|work|build|know|understand)/,
+      /^(give me an example|can you give)/,
+      /^(talk|tell) me about a time/,
+      /^(what is|whats) your (greatest|biggest|most significant)/,
+      /^(why did you|why do you)/,
+      /^(introduce yourself)/,
+      /^(what are your (strength|weakness|goal))/,
+      /^(where do you see yourself)/,
+      /^(what motivates you)/,
+    ];
+
+    for (const pattern of personalPatterns) {
+      if (pattern.test(q)) return 'personal';
+    }
+
+    // Strong technical-mode signals
+    const technicalPatterns = [
+      /^(what is|what are|what's) (a |an |the )?[a-z]/,
+      /^(explain|define|describe) (a |an |the )?[a-z]/,
+      /^how (does|do|would|can|should)/,
+      /^(when|why) (would|should|do) you use/,
+      /^(what('s| is) the difference between)/,
+      /^(compare|contrast)/,
+      /^(can you explain|could you explain)/,
+    ];
+
+    for (const pattern of technicalPatterns) {
+      if (pattern.test(q)) return 'technical';
+    }
+
+    // Default: if it sounds conceptual/educational → technical, else personal
+    const technicalKeywords = ['algorithm', 'pattern', 'architecture', 'protocol', 'concept',
+      'framework', 'principle', 'theory', 'mechanism', 'approach', 'methodology',
+      'paradigm', 'structure', 'system', 'network', 'database', 'api', 'rest',
+      'graphql', 'microservice', 'docker', 'kubernetes', 'rag', 'llm', 'transformer',
+      'neural', 'ml', 'ai', 'machine learning', 'deep learning', 'embedding'];
+    
+    for (const kw of technicalKeywords) {
+      if (q.includes(kw)) return 'technical';
+    }
+
+    return 'personal';
+  }
+
+  async generateResponse(
+    prompt: string,
+    context?: string,
+    profile?: Profile,
+    onChunk?: (chunk: string) => void,
+    answerMode?: 'short' | 'medium' | 'detailed'
+  ): Promise<OllamaResponse> {
+    if (!this.apiKey) {
+      throw new Error('No Groq API key configured. Please go to Settings → AI Provider and paste your Groq key.');
+    }
+
+    const mode = this.detectQuestionMode(prompt);
+    console.log(`[Groq] Question mode detected: ${mode}`);
+
+    // Build the user message with profile context
+    const profileContext = profile ? this.formatProfile(profile) : '';
+
+    const userMessage = [
+      profileContext ? `## Artas Yaskar's Profile (use for personal questions and bridging):\n${profileContext}\n` : '',
+      context ? `## Relevant Knowledge Base Context:\n${context}\n` : '',
+      `## Interview Question (Mode: ${mode === 'technical' ? 'TECHNICAL EXPERT' : 'PERSONAL EXPERIENCE'}):\n${prompt}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    // Configure answer mode limits
+    const ansMode = answerMode || 'medium';
+    let lengthInstruction = 'Keep your response natural and conversational, around 150–200 words.';
+    let maxTokens = 350;
+    if (ansMode === 'short') {
+      lengthInstruction = 'Keep your response brief and punchy, around 80–100 words.';
+      maxTokens = 180;
+    } else if (ansMode === 'detailed') {
+      lengthInstruction = 'Give a thorough, impressive response around 250–300 words.';
+      maxTokens = 550;
+    }
+
+    const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);
+
+    const requestBody = {
+      model: this.model,
+      messages: [
+        { role: 'system', content: systemText },
+        { role: 'user', content: userMessage },
+      ],
+      temperature: mode === 'technical' ? 0.4 : 0.3,
+      top_p: 0.9,
+      max_tokens: maxTokens,
+      stream: !!onChunk,
+    };
+
+    const response = await fetch(GROQ_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Groq API error (${response.status}): ${errorText}`);
+    }
+
+    if (onChunk && response.body) {
+      // Streaming: parse Server-Sent Events (SSE)
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let fullResponse = '';
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed === 'data: [DONE]') continue;
+          if (!trimmed.startsWith('data: ')) continue;
+          try {
+            const json = JSON.parse(trimmed.slice(6));
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) {
+              fullResponse += delta;
+              onChunk(delta);
+            }
+          } catch {
+            // Partial SSE line, skip
+          }
+        }
+      }
+
+      return {
+        model: this.model,
+        created_at: new Date().toISOString(),
+        response: fullResponse,
+        done: true,
+      };
+    }
+
+    // Non-streaming fallback
+    const data = await response.json() as any;
+    const text = data.choices?.[0]?.message?.content || '';
+    return {
+      model: this.model,
+      created_at: new Date().toISOString(),
+      response: text,
+      done: true,
+    };
+  }
+
+  /**
+   * Format candidate profile into concise markdown for the LLM context.
+   */
+  private formatProfile(profile: Profile): string {
+    const sections: string[] = [];
+
+    if (profile.name) sections.push(`Name: ${profile.name}`);
+    if (profile.headline) sections.push(`Headline: ${profile.headline}`);
+    if (profile.education) sections.push(`Education: ${profile.education}`);
+    if (profile.about) sections.push(`About: ${profile.about.slice(0, 400)}`);
+
+    if (profile.skills?.length) {
+      sections.push(`Skills: ${profile.skills.join(', ')}`);
+    }
+
+    if (profile.skillsMatrix?.length) {
+      const topSkills = profile.skillsMatrix
+        .sort((a, b) => b.confidence - a.confidence)
+        .slice(0, 8)
+        .map(s => `${s.skillName}(${s.confidence}/10)`);
+      sections.push(`Top Skills by Confidence: ${topSkills.join(', ')}`);
+    }
+
+    if (profile.experience?.length) {
+      const exp = profile.experience
+        .map(e => `  - ${e.title} at ${e.company} (${e.duration})`)
+        .join('\n');
+      sections.push(`Work Experience:\n${exp}`);
+    }
+
+    if (profile.projects?.length) {
+      // Include top 5 most detailed projects
+      const proj = profile.projects
+        .filter(p => p.description)
+        .slice(0, 5)
+        .map(p => `  - ${p.name}: ${p.description}${p.challenges ? ` | Challenge: ${p.challenges}` : ''}${p.technologies?.length ? ` | Tech: ${p.technologies.join(', ')}` : ''}`)
+        .join('\n');
+      sections.push(`Key Projects:\n${proj}`);
+    }
+
+    if (profile.achievements?.length) {
+      sections.push(`Achievements: ${profile.achievements.slice(0, 4).join('; ')}`);
+    }
+
+    if (profile.careerGoals) {
+      sections.push(`Career Goals: ${profile.careerGoals.shortTerm} | Long term: ${profile.careerGoals.longTerm}`);
+    }
+
+    return sections.join('\n');
+  }
+}
