@@ -1,0 +1,124 @@
+/*
+ * InterviewPilot — Global Styles
+ *
+ * TailwindCSS directives + custom component classes + scrollbar styling.
+ * The dark theme is defined in tailwind.config.js; this file adds
+ * reusable component-level utility classes via @layer components.
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   Base Layer — Global Resets & Defaults
+   ============================================================ */
+
+@layer base {
+  body {
+    @apply bg-[#0a0a12] text-slate-100 antialiased;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  /* Custom scrollbar — thin, dark, subtle */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.3);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.5);
+  }
+
+  /* Remove default focus outlines, use custom ring instead */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-accent/40 ring-offset-1 ring-offset-[#0a0a12];
+  }
+
+  /* Selection color */
+  ::selection {
+    @apply bg-accent/30 text-white;
+  }
+}
+
+/* ============================================================
+   Component Layer — Reusable UI Classes
+   ============================================================ */
+
+@layer components {
+  /* Glassmorphism card */
+  .glass-card {
+    @apply rounded-xl border border-white/[0.06] bg-white/[0.03] backdrop-blur-lg;
+  }
+
+  /* Primary gradient button */
+  .btn-primary {
+    @apply rounded-xl bg-gradient-to-r from-accent to-purple-500 px-6 py-3
+           font-semibold text-white shadow-lg shadow-accent/25
+           transition-all hover:shadow-xl hover:shadow-accent/30
+           hover:scale-[1.02] active:scale-[0.98];
+  }
+
+  /* Secondary outlined button */
+  .btn-secondary {
+    @apply rounded-xl border border-surface-300 bg-surface-100 px-6 py-3
+           font-medium text-slate-300 transition-all
+           hover:border-accent/30 hover:bg-surface-200 hover:text-slate-100;
+  }
+
+  /* Form input field */
+  .input-field {
+    @apply w-full rounded-lg border border-surface-300 bg-surface-100
+           px-4 py-2.5 text-sm text-slate-200 placeholder-slate-500
+           transition-all focus:border-accent/50 focus:outline-none
+           focus:ring-1 focus:ring-accent/30;
+  }
+
+  /* Status indicator dots */
+  .status-dot {
+    @apply h-2 w-2 rounded-full;
+  }
+  .status-dot-connected {
+    @apply bg-emerald-400 shadow-sm shadow-emerald-400/50;
+  }
+  .status-dot-disconnected {
+    @apply bg-red-400 shadow-sm shadow-red-400/50;
+  }
+}
+
+/* ============================================================
+   Utility Layer — Additional Animations
+   ============================================================ */
+
+@layer utilities {
+  /* Smooth text gradient */
+  .text-gradient {
+    @apply bg-gradient-to-r from-accent-light to-purple-400 bg-clip-text text-transparent;
+  }
+
+  /* Subtle shimmer loading effect */
+  @keyframes shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+  .animate-shimmer {
+    background: linear-gradient(
+      90deg,
+      transparent 25%,
+      rgba(99, 102, 241, 0.08) 50%,
+      transparent 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 2s infinite;
+  }
+}

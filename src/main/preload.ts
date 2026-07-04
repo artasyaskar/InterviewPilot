@@ -1,0 +1,122 @@
+/**
+ * InterviewPilot — Preload Script
+ *
+ * Securely bridges the Electron main process and the renderer process
+ * using contextBridge. Only whitelisted IPC channels are exposed.
+ *
+ * Security model:
+ * - contextIsolation: true  (renderer cannot access Node.js globals)
+ * - nodeIntegration: false  (no require() in renderer)
+ * - All communication flows through typed invoke/on handlers
+ */
+
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC_CHANNELS } from '../shared/types';
+import type {
+  ElectronAPI,
+  Profile,
+  Session,
+  TranscriptionResult,
+} from '../shared/types';
+
+// ============================================================
+// Listener Factory
+// ============================================================
+
+/**
+ * Creates a typed event listener that returns an unsubscribe function.
+ * Prevents memory leaks by allowing the renderer to clean up listeners.
+ */
+function createListener<T>(channel: string) {
+  return (callback: (data: T) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: T) => callback(data);
+    ipcRenderer.on(channel, handler);
+    return () => {
+      ipcRenderer.removeListener(channel, handler);
+    };
+  };
+}
+
+// ============================================================
+// API Definition
+// ============================================================
+
+const electronAPI: ElectronAPI = {
+  // --- Audio ---
+  startAudio: (deviceId?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_START, deviceId),
+
+  stopAudio: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_STOP),
+
+  sendAudioChunk: (chunk: ArrayBuffer) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_CHUNK, chunk),
+
+  onAudioLevel: createListener<number>(IPC_CHANNELS.AUDIO_LEVEL),
+
+  // --- Transcription ---
+  onTranscriptionUpdate: createListener<TranscriptionResult>(
+    IPC_CHANNELS.TRANSCRIPTION_UPDATE
+  ),
+
+  onTranscriptionError: createListener<string>(
+    IPC_CHANNELS.TRANSCRIPTION_ERROR
+  ),
+
+  // --- Ollama ---
+  generateResponse: (prompt: string, context?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_GENERATE, prompt, context),
+
+  checkOllamaHealth: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_HEALTH),
+
+  onOllamaStream: createListener<string>(IPC_CHANNELS.OLLAMA_STREAM),
+
+  // --- Profile ---
+  getProfile: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_GET),
+
+  saveProfile: (profile: Profile) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_SAVE, profile),
+
+  parsePdf: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_PARSE_PDF),
+
+  parseLinkedinPdf: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_PARSE_LINKEDIN_PDF),
+
+  syncGithub: (username: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.GITHUB_SYNC, username),
+
+  // --- Settings ---
+  getSettings: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
+
+  updateSettings: (settings) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, settings),
+
+  // --- Capture Research ---
+  getCaptureStatus: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CAPTURE_GET_STATUS),
+
+  setContentProtection: (enabled: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CAPTURE_SET_PROTECTION, enabled),
+
+  // --- Sessions ---
+  listSessions: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_LIST),
+
+  saveSession: (session: Session) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_SAVE, session),
+
+  deleteSession: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_DELETE, id),
+};
+
+// ============================================================
+// Expose to Renderer
+// ============================================================
+
+contextBridge.exposeInMainWorld('electronAPI', electronAPI);
+
+console.log('[Preload] electronAPI exposed to renderer');
