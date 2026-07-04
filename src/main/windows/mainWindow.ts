@@ -1,0 +1,72 @@
+/**
+ * InterviewPilot — Main Window Configuration
+ *
+ * Creates the primary BrowserWindow with:
+ * - Secure webPreferences (contextIsolation, no nodeIntegration)
+ * - Responsive sizing based on display
+ * - Dev/production URL loading
+ * - Graceful show (ready-to-show)
+ */
+
+import { app, BrowserWindow, screen } from 'electron';
+import path from 'path';
+
+export function createMainWindow(): BrowserWindow {
+  const { width: screenWidth, height: screenHeight } =
+    screen.getPrimaryDisplay().workAreaSize;
+
+  // Size the window to ~85% of the screen, capped at reasonable max
+  const windowWidth = Math.min(1400, Math.floor(screenWidth * 0.85));
+  const windowHeight = Math.min(900, Math.floor(screenHeight * 0.85));
+
+  const mainWindow = new BrowserWindow({
+    width: windowWidth,
+    height: windowHeight,
+    minWidth: 900,
+    minHeight: 600,
+    center: true,
+    title: 'InterviewPilot',
+    backgroundColor: '#0a0a12',
+
+    webPreferences: {
+      preload: path.join(__dirname, '../preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false, // Required for preload to access Node APIs
+      webSecurity: true,
+    },
+
+    // Avoid white flash: show only when content is ready
+    show: false,
+    titleBarStyle: 'default',
+    autoHideMenuBar: true,
+  });
+
+  // Show window after renderer paints first frame
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  // Load content — Vite dev server in dev, built files in production
+  const isDev = !app.isPackaged;
+
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+  }
+
+  // Log load failures for debugging
+  mainWindow.webContents.on(
+    'did-fail-load',
+    (_event, errorCode, errorDescription) => {
+      console.error(
+        `[MainWindow] Load failed: ${errorDescription} (code ${errorCode})`
+      );
+    }
+  );
+
+  return mainWindow;
+}
