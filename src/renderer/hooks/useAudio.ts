@@ -63,12 +63,9 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  // VAD state refs (using refs to avoid stale closures in the VAD loop)
-  const vadActiveRef = useRef(false);      // Is VAD loop running?
-  const speakingRef = useRef(false);       // Currently detecting speech?
-  const speechStartRef = useRef(0);        // When did this speech segment start?
-  const silenceStartRef = useRef(0);       // When did silence begin?
-  const vadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Audio state refs
+  const vadActiveRef = useRef(false);      // Is mic active?
+  const speakingRef = useRef(false);       // Are we currently recording?
   const animationFrameRef = useRef<number>(0);
   const onSegmentReadyRef = useRef(onSegmentReady);
 
@@ -135,77 +132,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     }
   }, []);
 
-  // ── VAD Poll Loop ──────────────────────────────────────────────────────
 
-  const startVadLoop = useCallback(() => {
-    if (vadTimerRef.current) clearInterval(vadTimerRef.current);
-
-    vadTimerRef.current = setInterval(() => {
-      if (!analyserRef.current || !vadActiveRef.current) return;
-
-      const dataArray = new Uint8Array(analyserRef.current.fftSize);
-      analyserRef.current.getByteTimeDomainData(dataArray);
-      let sum = 0;
-      for (let i = 0; i < dataArray.length; i++) {
-        const v = (dataArray[i] - 128) / 128;
-        sum += v * v;
-      }
-      const rms = Math.sqrt(sum / dataArray.length);
-      const isSpeechNow = rms > SPEECH_THRESHOLD;
-      const now = Date.now();
-
-      if (isSpeechNow) {
-        if (!speakingRef.current) {
-          // Speech just started
-          speakingRef.current = true;
-          speechStartRef.current = now;
-          silenceStartRef.current = 0;
-
-          // Start MediaRecorder for this segment
-          if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'inactive') {
-            chunksRef.current = [];
-            mediaRecorderRef.current.start(100);
-            setVadState('speaking');
-          }
-        }
-        // Reset silence timer while speech continues
-        silenceStartRef.current = 0;
-      } else {
-        // Silence
-        if (speakingRef.current) {
-          if (silenceStartRef.current === 0) {
-            silenceStartRef.current = now;
-          }
-
-          const silenceDuration = now - silenceStartRef.current;
-
-          if (silenceDuration >= SILENCE_DURATION_MS) {
-            // Silence long enough — end of question
-            const speechDuration = now - speechStartRef.current;
-            speakingRef.current = false;
-            silenceStartRef.current = 0;
-
-            // Stop recorder and collect segment
-            if (
-              mediaRecorderRef.current &&
-              mediaRecorderRef.current.state === 'recording'
-            ) {
-              mediaRecorderRef.current.stop();
-
-              if (speechDuration >= MIN_SPEECH_DURATION_MS) {
-                // Wait a tiny bit for ondataavailable to flush
-                setTimeout(() => processSegment(), 200);
-              } else {
-                // Too short — probably noise, discard
-                chunksRef.current = [];
-                setVadState('listening');
-              }
-            }
-          }
-        }
-      }
-    }, VAD_POLL_MS);
-  }, [processSegment]);
 
   // ── Start Listening ────────────────────────────────────────────────────
 
@@ -252,18 +179,14 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
 
       vadActiveRef.current = true;
       speakingRef.current = false;
-      silenceStartRef.current = 0;
       chunksRef.current = [];
 
       setVadState('listening');
 
-      // Start VAD polling loop
-      startVadLoop();
-
       // Start visual level animation
       updateAudioLevel();
 
-      console.log('[VAD] Listening started. Waiting for interviewer speech...');
+      console.log('[VAD] Listening started. Press Space to toggle recording...');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to access microphone';
       if (message.includes('Permission denied') || message.includes('NotAllowedError')) {
@@ -282,11 +205,6 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const stopListening = useCallback(() => {
     vadActiveRef.current = false;
     speakingRef.current = false;
-
-    if (vadTimerRef.current) {
-      clearInterval(vadTimerRef.current);
-      vadTimerRef.current = null;
-    }
 
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
@@ -327,7 +245,6 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   useEffect(() => {
     return () => {
       vadActiveRef.current = false;
-      if (vadTimerRef.current) clearInterval(vadTimerRef.current);
       if (mediaRecorderRef.current) {
         try { mediaRecorderRef.current.stop(); } catch { /* ok */ }
       }
@@ -340,22 +257,32 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const forceTranscribe = useCallback(() => {
     if (!vadActiveRef.current) return;
     
-    console.log('[VAD] Force transcribe triggered manually');
-
-    // Stop recording unconditionally
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      mediaRecorderRef.current.stop();
-    }
-    
-    speakingRef.current = false;
-    silenceStartRef.current = 0;
-    
-    // Tiny delay allows mediaRecorder ondataavailable to push the final chunk
-    setTimeout(() => {
-      if (chunksRef.current.length > 0) {
-        processSegment();
+    if (speakingRef.current) {
+      // 2nd Press: Stop and transcribe
+      console.log('[VAD] Spacebar: Stop recording and transcribe');
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
       }
-    }, 100);
+      speakingRef.current = false;
+      
+      // Delay allows mediaRecorder ondataavailable to push the final chunk
+      setTimeout(() => {
+        if (chunksRef.current.length > 0) {
+          processSegment();
+        } else {
+          setVadState('listening');
+        }
+      }, 100);
+    } else {
+      // 1st Press: Start recording
+      console.log('[VAD] Spacebar: Start manual recording');
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'inactive') {
+        chunksRef.current = [];
+        mediaRecorderRef.current.start(100);
+        speakingRef.current = true;
+        setVadState('speaking');
+      }
+    }
   }, [processSegment]);
 
   // Listen for external trigger (e.g., Spacebar from InterviewPage)

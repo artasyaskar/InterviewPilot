@@ -173,7 +173,14 @@ UNIVERSAL RULES (apply in both modes):
 
     // Build the user message with profile and target job context
     const profileContext = profile ? this.formatProfile(profile) : '';
-    const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor your answers to this role!):\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${profile.targetJob.description}\nRequirements: ${profile.targetJob.requirements}\n` : '';
+    
+    const truncateText = (text: string, maxLen = 600) => {
+      if (!text) return '';
+      if (text.length <= maxLen) return text;
+      return text.slice(0, maxLen) + '... [Truncated for brevity]';
+    };
+
+    const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor your answers to this role!):\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${truncateText(profile.targetJob.description)}\nRequirements: ${truncateText(profile.targetJob.requirements)}\n` : '';
 
     const userMessage = [
       profileContext ? `## Artas Yaskar's Profile (use for personal questions and bridging):\n${profileContext}\n` : '',
@@ -297,43 +304,9 @@ UNIVERSAL RULES (apply in both modes):
     if (profile.name) sections.push(`Name: ${profile.name}`);
     if (profile.headline) sections.push(`Headline: ${profile.headline}`);
     if (profile.education) sections.push(`Education: ${profile.education}`);
-    if (profile.about) sections.push(`About: ${profile.about.slice(0, 400)}`);
 
     if (profile.skills?.length) {
-      sections.push(`Skills: ${profile.skills.join(', ')}`);
-    }
-
-    if (profile.skillsMatrix?.length) {
-      const topSkills = profile.skillsMatrix
-        .sort((a, b) => b.confidence - a.confidence)
-        .slice(0, 8)
-        .map(s => `${s.skillName}(${s.confidence}/10)`);
-      sections.push(`Top Skills by Confidence: ${topSkills.join(', ')}`);
-    }
-
-    if (profile.experience?.length) {
-      const exp = profile.experience
-        .map(e => `  - ${e.title} at ${e.company} (${e.duration})`)
-        .join('\n');
-      sections.push(`Work Experience:\n${exp}`);
-    }
-
-    if (profile.projects?.length) {
-      // Include top 5 most detailed projects
-      const proj = profile.projects
-        .filter(p => p.description)
-        .slice(0, 5)
-        .map(p => `  - ${p.name}: ${p.description}${p.challenges ? ` | Challenge: ${p.challenges}` : ''}${p.technologies?.length ? ` | Tech: ${p.technologies.join(', ')}` : ''}`)
-        .join('\n');
-      sections.push(`Key Projects:\n${proj}`);
-    }
-
-    if (profile.achievements?.length) {
-      sections.push(`Achievements: ${profile.achievements.slice(0, 4).join('; ')}`);
-    }
-
-    if (profile.careerGoals) {
-      sections.push(`Career Goals: ${profile.careerGoals.shortTerm} | Long term: ${profile.careerGoals.longTerm}`);
+      sections.push(`Skills: ${profile.skills.slice(0, 15).join(', ')}`);
     }
 
     return sections.join('\n');

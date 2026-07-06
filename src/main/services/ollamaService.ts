@@ -114,7 +114,14 @@ Reflection: (1 sentence learning)`;
     answerMode?: 'short' | 'medium' | 'detailed'
   ): Promise<OllamaResponse> {
     const profileContext = profile ? this.formatProfile(profile) : '';
-    const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor answers to this role)\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${profile.targetJob.description}\nRequirements: ${profile.targetJob.requirements}\n` : '';
+    
+    const truncateText = (text: string, maxLen = 600) => {
+      if (!text) return '';
+      if (text.length <= maxLen) return text;
+      return text.slice(0, maxLen) + '... [Truncated for brevity]';
+    };
+
+    const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor answers to this role)\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${truncateText(profile.targetJob.description)}\nRequirements: ${truncateText(profile.targetJob.requirements)}\n` : '';
 
     const fullPrompt = [
       profileContext ? `## Candidate Profile\n${profileContext}\n` : '',
@@ -271,32 +278,11 @@ Reflection: (1 sentence learning)`;
     const sections: string[] = [];
 
     if (profile.name) sections.push(`- **Name**: ${profile.name}`);
+    if (profile.headline) sections.push(`- **Headline**: ${profile.headline}`);
     if (profile.education) sections.push(`- **Education**: ${profile.education}`);
-    if (profile.skills?.length)
-      sections.push(`- **Skills**: ${profile.skills.join(', ')}`);
-
-    if (profile.experience?.length) {
-      const exp = profile.experience
-        .map((e) => `  - ${e.title} at ${e.company} (${e.duration})`)
-        .join('\n');
-      sections.push(`- **Experience**:\n${exp}`);
-    }
-
-    if (profile.projects?.length) {
-      const proj = profile.projects
-        .map((p) => `  - ${p.name}: ${p.description}`)
-        .join('\n');
-      sections.push(`- **Projects**:\n${proj}`);
-    }
-
-    if (profile.achievements?.length) {
-      sections.push(`- **Achievements**: ${profile.achievements.join('; ')}`);
-    }
-
-    if (profile.fullResumeText) {
-      // Truncate to first 1500 chars to avoid prompt processing latency on CPU
-      const truncatedResume = profile.fullResumeText.slice(0, 1500);
-      sections.push(`\n### Candidate Resume Context:\n\`\`\`\n${truncatedResume}\n\`\`\`\n`);
+    
+    if (profile.skills?.length) {
+      sections.push(`- **Skills**: ${profile.skills.slice(0, 15).join(', ')}`);
     }
 
     return sections.join('\n');
