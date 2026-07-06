@@ -198,7 +198,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
       }
       console.error('[VAD] Start failed:', err);
     }
-  }, [selectedDevice, startVadLoop, updateAudioLevel]);
+  }, [selectedDevice, updateAudioLevel]);
 
   // ── Stop Listening ─────────────────────────────────────────────────────
 
