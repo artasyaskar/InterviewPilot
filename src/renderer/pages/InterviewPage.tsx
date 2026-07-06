@@ -33,30 +33,22 @@ export default function InterviewPage() {
   useEffect(() => { activeTurnRef.current = activeTurn; }, [activeTurn]);
   useEffect(() => { isGeneratingRef.current = ollama.isGenerating; }, [ollama.isGenerating]);
 
-  // Auto-switch to candidate turn when AI finishes generating
+  // Clear the question input box when AI finishes generating
   useEffect(() => {
-    if (ollama.suggestion && !ollama.isGenerating) {
-      setActiveTurn('candidate');
-      setCumulativeSpokenAnswer('');
+    if (!ollama.isGenerating) {
+      setCurrentQuestion('');
     }
-  }, [ollama.isGenerating, ollama.suggestion]);
+  }, [ollama.isGenerating]);
 
-  // ── Keyboard Shortcuts (Ctrl = Next, Space = Force Transcribe) ──────
+  // ── Keyboard Shortcut (Space = Start/Stop Recording & Transcribe) ──────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Avoid triggering when typing in inputs
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
-      if (e.key === 'Control' && activeTurnRef.current === 'candidate') {
+      if (e.code === 'Space') {
         e.preventDefault();
-        setActiveTurn('interviewer');
-        setCurrentQuestion('');
-        setCumulativeSpokenAnswer('');
-        console.log('[InterviewPage] Ctrl pressed → switched to Interviewer Turn');
-      } else if (e.code === 'Space' && activeTurnRef.current === 'interviewer') {
-        e.preventDefault();
-        console.log('[InterviewPage] Space pressed → forcing transcription cut-off');
-        // This triggers the exposed function from useAudio (we access it via a ref since hooks run order issues)
+        console.log('[InterviewPage] Space pressed → toggle recording / transcribe');
         window.dispatchEvent(new CustomEvent('force-transcribe'));
       }
     };
@@ -148,20 +140,11 @@ export default function InterviewPage() {
         {/* Turn status + Ctrl hint */}
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${
-              activeTurn === 'candidate' ? 'bg-emerald-400 animate-pulse' : 'bg-accent animate-pulse'
-            }`} />
-            <span className="text-xs font-medium text-slate-300">
-              {activeTurn === 'interviewer'
-                ? '📻 Interviewer Turn — listening for question'
-                : '🎤 Your Turn — read the response aloud'}
+            <div className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-xs font-medium text-slate-200">
+              Session Active — Press <kbd className="bg-surface-300/40 px-1.5 py-0.5 rounded text-slate-300 font-bold mx-0.5">Space</kbd> to start/stop recording your question
             </span>
           </div>
-          {activeTurn === 'candidate' && (
-            <span className="text-[11px] text-slate-500 font-mono bg-surface-300/20 px-2 py-0.5 rounded">
-              Press <kbd className="bg-surface-300/40 px-1.5 py-0.5 rounded text-slate-300 font-bold mx-0.5">Ctrl</kbd> for next question
-            </span>
-          )}
         </div>
       </div>
 
