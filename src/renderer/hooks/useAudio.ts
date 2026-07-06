@@ -336,6 +336,30 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     };
   }, []);
 
+  const forceTranscribe = useCallback(() => {
+    if (!vadActiveRef.current) return;
+    
+    // Stop recording and process immediately
+    if (speakingRef.current) {
+      speakingRef.current = false;
+      silenceStartRef.current = 0;
+      
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+        setTimeout(() => processSegment(), 50); // tiny delay to let final chunk flush
+      }
+    } else if (chunksRef.current.length > 0) {
+      processSegment();
+    }
+  }, [processSegment]);
+
+  // Listen for external trigger (e.g., Spacebar from InterviewPage)
+  useEffect(() => {
+    const handleForce = () => forceTranscribe();
+    window.addEventListener('force-transcribe', handleForce);
+    return () => window.removeEventListener('force-transcribe', handleForce);
+  }, [forceTranscribe]);
+
   const isListening = vadState !== 'idle';
   const isSpeaking = vadState === 'speaking';
 
@@ -352,6 +376,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     error,
     startListening,
     stopListening,
+    forceTranscribe,
     selectDevice,
     // Legacy compat aliases
     startRecording: startListening,

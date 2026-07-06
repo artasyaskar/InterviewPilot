@@ -41,15 +41,23 @@ export default function InterviewPage() {
     }
   }, [ollama.isGenerating, ollama.suggestion]);
 
-  // ── Ctrl Key → Next Question (instant switch to interviewer turn) ──────
+  // ── Keyboard Shortcuts (Ctrl = Next, Space = Force Transcribe) ──────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Avoid triggering when typing in inputs
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
       if (e.key === 'Control' && activeTurnRef.current === 'candidate') {
         e.preventDefault();
         setActiveTurn('interviewer');
         setCurrentQuestion('');
         setCumulativeSpokenAnswer('');
         console.log('[InterviewPage] Ctrl pressed → switched to Interviewer Turn');
+      } else if (e.code === 'Space' && activeTurnRef.current === 'interviewer') {
+        e.preventDefault();
+        console.log('[InterviewPage] Space pressed → forcing transcription cut-off');
+        // This triggers the exposed function from useAudio (we access it via a ref since hooks run order issues)
+        window.dispatchEvent(new CustomEvent('force-transcribe'));
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -61,22 +69,21 @@ export default function InterviewPage() {
     (transcribedText: string) => {
       if (!transcribedText.trim()) return;
 
-      if (activeTurnRef.current === 'interviewer') {
-        // Interviewer speaking → question
-        transcription.addVoiceQuestion(transcribedText);
-        setCurrentQuestion(transcribedText);
+      if (activeTurnRef.current === 'candidate') {
+        // Ignore voice input during candidate turn (manual scroll only)
+        return;
+      }
 
-        if (!isGeneratingRef.current) {
-          const recentContext = transcription.transcript
-            .slice(-4)
-            .map((e) => e.text)
-            .join(' ');
-          ollama.generateSuggestion(transcribedText, recentContext);
-        }
-      } else {
-        // Candidate speaking → answer (no AI trigger, just accumulate for scroll)
-        transcription.addManualEntry(transcribedText, 'answer');
-        setCumulativeSpokenAnswer((prev) => (prev ? `${prev} ${transcribedText}` : transcribedText));
+      // Interviewer speaking → question
+      transcription.addVoiceQuestion(transcribedText);
+      setCurrentQuestion(transcribedText);
+
+      if (!isGeneratingRef.current) {
+        const recentContext = transcription.transcript
+          .slice(-4)
+          .map((e) => e.text)
+          .join(' ');
+        ollama.generateSuggestion(transcribedText, recentContext);
       }
     },
     [transcription, ollama]
@@ -173,7 +180,6 @@ export default function InterviewPage() {
             suggestion={ollama.suggestion}
             isGenerating={ollama.isGenerating}
             error={ollama.error}
-            spokenText={cumulativeSpokenAnswer}
             activeTurn={activeTurn}
             onGenerate={handleSubmitQuestion}
           />
