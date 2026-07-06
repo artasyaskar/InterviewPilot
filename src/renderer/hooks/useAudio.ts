@@ -152,6 +152,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
       }
       const rms = Math.sqrt(sum / dataArray.length);
       const isSpeechNow = rms > SPEECH_THRESHOLD;
+      const now = Date.now();
 
       if (isSpeechNow) {
         if (!speakingRef.current) {
