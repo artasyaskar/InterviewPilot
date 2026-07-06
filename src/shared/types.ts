@@ -25,6 +25,14 @@ export interface Profile {
   certifications?: CertificationEntry[];
   fullResumeText?: string;
   linkedinText?: string;
+  targetJob?: TargetJob;
+}
+
+export interface TargetJob {
+  title: string;
+  company: string;
+  description: string;
+  requirements: string;
 }
 
 export interface SkillMatrixEntry {

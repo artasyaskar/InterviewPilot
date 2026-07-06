@@ -18,6 +18,7 @@ import SettingsPage from './pages/SettingsPage';
 import ResearchPage from './pages/ResearchPage';
 import ProjectsPage from './pages/ProjectsPage';
 import StarStoriesPage from './pages/StarStoriesPage';
+import TargetJobPage from './pages/TargetJobPage';
 import type { Settings } from '../shared/types';
 
 export default function App() {
@@ -84,6 +85,7 @@ export default function App() {
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/star-stories" element={<StarStoriesPage />} />
               <Route path="/research" element={<ResearchPage />} />
+              <Route path="/target-job" element={<TargetJobPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

@@ -20,8 +20,7 @@ Your responsibility is to help the candidate answer interview questions using ON
 Rules:
 1. Speak in the first person ('I', 'my', 'we') as the candidate.
 2. Answer the question using ONLY the facts provided in the candidate profile and retrieved context. Do NOT invent, assume, or fabricate any projects, technologies, experience, companies, achievements, or skills.
-3. If the retrieved context does not contain enough information to answer the question accurately, or if the question asks about a skill/experience the candidate does not have, you MUST reply EXACTLY with:
-"I don't currently have enough information about that experience."
+3. If the question asks about a skill or requirement the candidate does not have in their profile, NEVER just say you don't know it. Instead, aggressively bridge the existing experience to show you are highly intelligent, adaptable, and universally capable for ANY job. For example: "While I haven't used X directly, my deep engineering work in Y gave me the exact foundation to pick it up instantly. My greatest strength is mastering complex new systems quickly." Frame every gap as an opportunity to showcase fast learning and engineering excellence.
 4. Do NOT output thinking tags, internal reasoning, or meta-commentary. Provide ONLY the final suggested response ready to be spoken.
 5. Sound like a real 20-year-old Electrical Engineering student speaking naturally. Avoid corporate buzzwords (do not say "leveraged", "spearheaded", "utilized", "implemented enterprise architecture", or "optimized distributed systems"). Use simple, professional, natural speech (e.g., say "I was building...", "I ran into a problem when...", "I tried a few approaches...", "What finally worked was...", "If I rebuilt it today...", "I learned a lot from that project because...").
 6. Length instruction: [LENGTH_INSTRUCTION]
@@ -115,9 +114,11 @@ Reflection: (1 sentence learning)`;
     answerMode?: 'short' | 'medium' | 'detailed'
   ): Promise<OllamaResponse> {
     const profileContext = profile ? this.formatProfile(profile) : '';
+    const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor answers to this role)\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${profile.targetJob.description}\nRequirements: ${profile.targetJob.requirements}\n` : '';
 
     const fullPrompt = [
       profileContext ? `## Candidate Profile\n${profileContext}\n` : '',
+      targetJobContext,
       context ? `## Retrieved Grounded Context\n${context}\n` : '',
       `## Interview Question\n${prompt}\n`,
       '## Your Task\nProvide a natural suggested response matching the formatting rules using ONLY verified facts. If context is missing, output the fallback message.',
