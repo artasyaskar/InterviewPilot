@@ -41,6 +41,7 @@ interface UseAudioReturn {
   // Actions
   startListening: () => Promise<void>;
   stopListening: () => void;
+  forceTranscribe: () => void;
   selectDevice: (deviceId: string) => void;
   // Legacy compat
   startRecording: (deviceId?: string) => Promise<void>;
