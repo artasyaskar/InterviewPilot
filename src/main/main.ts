@@ -83,11 +83,6 @@ function registerIpcHandlers(): void {
       const buffer = Buffer.from(chunk);
       const result = await transcriptionService.transcribe(buffer);
 
-      // Forward the transcription result to the renderer
-      if (result && mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(IPC_CHANNELS.TRANSCRIPTION_UPDATE, result);
-      }
-
       return result;
     } catch (error) {
       console.error('[Transcription] Failed:', error);

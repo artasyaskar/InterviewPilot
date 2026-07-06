@@ -62,6 +62,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const analyserRef = useRef<AnalyserNode | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const suspendUntilRef = useRef<number>(0);
 
   // VAD state refs (using refs to avoid stale closures in the VAD loop)
   const vadActiveRef = useRef(false);      // Is VAD loop running?
@@ -143,6 +144,9 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     vadTimerRef.current = setInterval(() => {
       if (!analyserRef.current || !vadActiveRef.current) return;
 
+      const now = Date.now();
+      if (now < suspendUntilRef.current) return;
+
       const dataArray = new Uint8Array(analyserRef.current.fftSize);
       analyserRef.current.getByteTimeDomainData(dataArray);
       let sum = 0;
@@ -152,7 +156,6 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
       }
       const rms = Math.sqrt(sum / dataArray.length);
       const isSpeechNow = rms > SPEECH_THRESHOLD;
-      const now = Date.now();
 
       if (isSpeechNow) {
         if (!speakingRef.current) {
@@ -340,18 +343,24 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const forceTranscribe = useCallback(() => {
     if (!vadActiveRef.current) return;
     
-    // Stop recording and process immediately
-    if (speakingRef.current) {
-      speakingRef.current = false;
-      silenceStartRef.current = 0;
-      
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-        mediaRecorderRef.current.stop();
-        setTimeout(() => processSegment(), 50); // tiny delay to let final chunk flush
-      }
-    } else if (chunksRef.current.length > 0) {
-      processSegment();
+    console.log('[VAD] Force transcribe triggered (suspend VAD for 1s to ignore mechanical clicks)');
+    // Suspend VAD for 1 second so keyboard clicks don't retrigger it
+    suspendUntilRef.current = Date.now() + 1000;
+
+    // Stop recording unconditionally
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.stop();
     }
+    
+    speakingRef.current = false;
+    silenceStartRef.current = 0;
+    
+    // Tiny delay allows mediaRecorder ondataavailable to push the final chunk
+    setTimeout(() => {
+      if (chunksRef.current.length > 0) {
+        processSegment();
+      }
+    }, 100);
   }, [processSegment]);
 
   // Listen for external trigger (e.g., Spacebar from InterviewPage)
