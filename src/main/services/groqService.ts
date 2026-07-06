@@ -210,7 +210,7 @@ UNIVERSAL RULES (apply in both modes):
       stream: !!onChunk,
     };
 
-    const response = await fetch(GROQ_API_URL, {
+    let response = await fetch(GROQ_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -218,6 +218,19 @@ UNIVERSAL RULES (apply in both modes):
       },
       body: JSON.stringify(requestBody),
     });
+
+    if (response.status === 429) {
+      console.warn('[Groq] Rate limit (429) hit. Waiting 1 second before retrying...');
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      response = await fetch(GROQ_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify(requestBody),
+      });
+    }
 
     if (!response.ok) {
       const errorText = await response.text();
