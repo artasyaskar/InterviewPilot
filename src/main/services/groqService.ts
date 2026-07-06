@@ -194,13 +194,13 @@ UNIVERSAL RULES (apply in both modes):
     // Configure answer mode limits
     const ansMode = answerMode || 'medium';
     let lengthInstruction = 'Keep your response crisp, point-to-point, and conversational, around 95–125 words. Do not drag the answer.';
-    let maxTokens = 220;
+    let maxTokens = 450;
     if (ansMode === 'short') {
       lengthInstruction = 'Keep your response extremely brief, punchy, and strictly point-to-point, around 50–70 words.';
-      maxTokens = 120;
+      maxTokens = 250;
     } else if (ansMode === 'detailed') {
       lengthInstruction = 'Give a structured, impressive, but concise and point-to-point response, around 160–200 words.';
-      maxTokens = 380;
+      maxTokens = 700;
     }
 
     const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);

@@ -137,13 +137,13 @@ Reflection: (1 sentence learning)`;
     // Configure answer mode limits
     const mode = answerMode || 'medium';
     let lengthInstruction = 'Keep your response crisp, point-to-point, and under 120 words.';
-    let numPredict = 120;
+    let numPredict = 400;
     if (mode === 'short') {
       lengthInstruction = 'Keep your response very short, point-to-point, under 70 words.';
-      numPredict = 70;
+      numPredict = 200;
     } else if (mode === 'detailed') {
       lengthInstruction = 'Keep your response detailed but concise and point-to-point, under 200 words.';
-      numPredict = 200;
+      numPredict = 600;
     }
 
     const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);
