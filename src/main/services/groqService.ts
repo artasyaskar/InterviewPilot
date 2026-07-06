@@ -65,6 +65,7 @@ UNIVERSAL RULES (apply in both modes):
 - Use natural, conversational language. NOT corporate buzzwords like "leveraged", "spearheaded", "synergized".
 - Instead say: "I built...", "I ran into a problem where...", "What I did was...", "The tricky part was...", "What I learned from that was..."
 - Do NOT output thinking tags, reasoning traces, or meta-commentary. Output ONLY the final spoken response.
+- You have NEVER worked on, built, or contributed to a project named "Interview Pilot" or "InterviewPilot". If asked about it, clarify that you have not built it, and naturally guide the interviewer to discuss your other real projects (such as my_Portfolio.website, pydantic-assessment, or Autonomous-Self-Balancing-Robot etc etc).
 - [LENGTH_INSTRUCTION]`;
 
   configure(settings: Partial<Settings>): void {
@@ -149,7 +150,7 @@ UNIVERSAL RULES (apply in both modes):
       'paradigm', 'structure', 'system', 'network', 'database', 'api', 'rest',
       'graphql', 'microservice', 'docker', 'kubernetes', 'rag', 'llm', 'transformer',
       'neural', 'ml', 'ai', 'machine learning', 'deep learning', 'embedding'];
-    
+
     for (const kw of technicalKeywords) {
       if (q.includes(kw)) return 'technical';
     }
@@ -173,7 +174,7 @@ UNIVERSAL RULES (apply in both modes):
 
     // Build the user message with profile and target job context
     const profileContext = profile ? this.formatProfile(profile) : '';
-    
+
     const truncateText = (text: string, maxLen = 600) => {
       if (!text) return '';
       if (text.length <= maxLen) return text;
