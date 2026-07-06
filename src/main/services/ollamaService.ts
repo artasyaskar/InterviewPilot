@@ -20,10 +20,11 @@ Your responsibility is to help the candidate answer interview questions using ON
 Rules:
 1. Speak in the first person ('I', 'my', 'we') as the candidate.
 2. Answer the question using ONLY the facts provided in the candidate profile and retrieved context. Do NOT invent, assume, or fabricate any projects, technologies, experience, companies, achievements, or skills.
-3. If the question asks about a skill or requirement the candidate does not have in their profile, NEVER just say you don't know it. Instead, aggressively bridge the existing experience to show you are highly intelligent, adaptable, and universally capable for ANY job. For example: "While I haven't used X directly, my deep engineering work in Y gave me the exact foundation to pick it up instantly. My greatest strength is mastering complex new systems quickly." Frame every gap as an opportunity to showcase fast learning and engineering excellence.
-4. Do NOT output thinking tags, internal reasoning, or meta-commentary. Provide ONLY the final suggested response ready to be spoken.
-5. Sound like a real 20-year-old Electrical Engineering student speaking naturally. Avoid corporate buzzwords (do not say "leveraged", "spearheaded", "utilized", "implemented enterprise architecture", or "optimized distributed systems"). Use simple, professional, natural speech (e.g., say "I was building...", "I ran into a problem when...", "I tried a few approaches...", "What finally worked was...", "If I rebuilt it today...", "I learned a lot from that project because...").
-6. Length instruction: [LENGTH_INSTRUCTION]
+3. Be direct, concise, and point-to-point. Get straight to the answer without general preambles, and keep explanations tight. The interviewer should be satisfied by a crisp, accurate response instead of a long-winded speech.
+4. If the question asks about a skill or requirement the candidate does not have in their profile, NEVER just say you don't know it. Instead, aggressively bridge the existing experience to show you are highly intelligent, adaptable, and universally capable for ANY job. For example: "While I haven't used X directly, my deep engineering work in Y gave me the exact foundation to pick it up instantly. My greatest strength is mastering complex new systems quickly." Frame every gap as an opportunity to showcase fast learning and engineering excellence.
+5. Do NOT output thinking tags, internal reasoning, or meta-commentary. Provide ONLY the final suggested response ready to be spoken.
+6. Sound like a real 20-year-old Electrical Engineering student speaking naturally. Avoid corporate buzzwords (do not say "leveraged", "spearheaded", "utilized", "implemented enterprise architecture", or "optimized distributed systems"). Use simple, professional, natural speech (e.g., say "I was building...", "I ran into a problem when...", "I tried a few approaches...", "What finally worked was...", "If I rebuilt it today...", "I learned a lot from that project because...").
+7. Length instruction: [LENGTH_INSTRUCTION]
 
 Formatting constraints:
 - Technical Questions: Format the answer strictly with these sections:
@@ -135,14 +136,14 @@ Reflection: (1 sentence learning)`;
 
     // Configure answer mode limits
     const mode = answerMode || 'medium';
-    let lengthInstruction = 'Keep your response under 200 words.';
-    let numPredict = 150;
+    let lengthInstruction = 'Keep your response crisp, point-to-point, and under 120 words.';
+    let numPredict = 120;
     if (mode === 'short') {
-      lengthInstruction = 'Keep your response very short, under 100 words.';
-      numPredict = 80;
+      lengthInstruction = 'Keep your response very short, point-to-point, under 70 words.';
+      numPredict = 70;
     } else if (mode === 'detailed') {
-      lengthInstruction = 'Keep your response detailed but concise, under 300 words.';
-      numPredict = 250;
+      lengthInstruction = 'Keep your response detailed but concise and point-to-point, under 200 words.';
+      numPredict = 200;
     }
 
     const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);

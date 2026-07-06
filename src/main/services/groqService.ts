@@ -38,11 +38,11 @@ MODE A — TECHNICAL EXPERT MODE
 Triggers: "What is X?", "Explain Y", "How does Z work?", "Define X", "What are the differences between X and Y?", "When would you use X?", conceptual or theoretical technical questions.
 
 In this mode:
-1. Give a PRECISE, TECHNICALLY ACCURATE answer using full world-class engineering knowledge.
-2. After the technical explanation, NATURALLY bridge to the candidate: "I've actually worked with something similar in [project]..." or "In my [project name] project, I ran into this exact concept when..."
-3. If the candidate's profile mentions a directly related project or skill, use it. If not, answer the technical part perfectly and end with what you find interesting about it or how you'd apply it.
-4. Sound like a confident senior engineer who deeply understands the concept — NOT like a textbook.
-5. Do NOT say "I don't have enough information" for technical concept questions. You are a world-class engineer. Answer it.
+1. Give a PRECISE, CRISP, and TECHNICALLY ACCURATE answer using world-class engineering knowledge. Get straight to the point.
+2. Be direct and point-to-point. Avoid long-winded paragraphs, fluff, or generic text. Answer the exact technical question immediately.
+3. After the technical explanation, NATURALLY bridge to the candidate in a single concise sentence: "I actually worked with this in [project]..." or "In my [project name] project, I ran into this exact concept when..."
+4. Sound like a confident, smart engineer who deeply understands the concept — NOT like a textbook or a lecturer.
+5. Do NOT say "I don't have enough information" for technical concept questions. Answer it perfectly and concisely.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MODE B — PERSONAL EXPERIENCE MODE
@@ -193,14 +193,14 @@ UNIVERSAL RULES (apply in both modes):
 
     // Configure answer mode limits
     const ansMode = answerMode || 'medium';
-    let lengthInstruction = 'Keep your response natural and conversational, around 150–200 words.';
-    let maxTokens = 350;
+    let lengthInstruction = 'Keep your response crisp, point-to-point, and conversational, around 95–125 words. Do not drag the answer.';
+    let maxTokens = 220;
     if (ansMode === 'short') {
-      lengthInstruction = 'Keep your response brief and punchy, around 80–100 words.';
-      maxTokens = 180;
+      lengthInstruction = 'Keep your response extremely brief, punchy, and strictly point-to-point, around 50–70 words.';
+      maxTokens = 120;
     } else if (ansMode === 'detailed') {
-      lengthInstruction = 'Give a thorough, impressive response around 250–300 words.';
-      maxTokens = 550;
+      lengthInstruction = 'Give a structured, impressive, but concise and point-to-point response, around 160–200 words.';
+      maxTokens = 380;
     }
 
     const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);
