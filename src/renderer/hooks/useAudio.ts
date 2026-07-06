@@ -19,7 +19,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
 // ── VAD Constants ──────────────────────────────────────────────────────────
-const SPEECH_THRESHOLD = 0.025;     // Raised threshold to filter out breathing clicks and low ambient noise/hiss
+const SPEECH_THRESHOLD = 0.035;     // Raised threshold to filter out breathing clicks and low ambient noise/hiss
 const SILENCE_DURATION_MS = 900;    // Trigger transcription in under 1 second (900ms) of silence
 const MIN_SPEECH_DURATION_MS = 500; // Trigger on questions lasting 0.5s or longer
 const VAD_POLL_MS = 100;            // How often to sample volume (ms)
@@ -62,7 +62,6 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const analyserRef = useRef<AnalyserNode | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const suspendUntilRef = useRef<number>(0);
 
   // VAD state refs (using refs to avoid stale closures in the VAD loop)
   const vadActiveRef = useRef(false);      // Is VAD loop running?
@@ -143,9 +142,6 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
 
     vadTimerRef.current = setInterval(() => {
       if (!analyserRef.current || !vadActiveRef.current) return;
-
-      const now = Date.now();
-      if (now < suspendUntilRef.current) return;
 
       const dataArray = new Uint8Array(analyserRef.current.fftSize);
       analyserRef.current.getByteTimeDomainData(dataArray);
@@ -343,9 +339,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   const forceTranscribe = useCallback(() => {
     if (!vadActiveRef.current) return;
     
-    console.log('[VAD] Force transcribe triggered (suspend VAD for 1s to ignore mechanical clicks)');
-    // Suspend VAD for 1 second so keyboard clicks don't retrigger it
-    suspendUntilRef.current = Date.now() + 1000;
+    console.log('[VAD] Force transcribe triggered manually');
 
     // Stop recording unconditionally
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
