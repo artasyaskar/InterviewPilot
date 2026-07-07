@@ -163,7 +163,8 @@ UNIVERSAL RULES (apply in both modes):
     context?: string,
     profile?: Profile,
     onChunk?: (chunk: string) => void,
-    answerMode?: 'short' | 'medium' | 'detailed'
+    answerMode?: 'short' | 'medium' | 'detailed',
+    chatHistory?: any[]
   ): Promise<OllamaResponse> {
     if (!this.apiKey) {
       throw new Error('No Groq API key configured. Please go to Settings → AI Provider and paste your Groq key.');
@@ -183,15 +184,6 @@ UNIVERSAL RULES (apply in both modes):
 
     const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor your answers to this role!):\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${truncateText(profile.targetJob.description)}\nRequirements: ${truncateText(profile.targetJob.requirements)}\n` : '';
 
-    const userMessage = [
-      profileContext ? `## Artas Yaskar's Profile (use for personal questions and bridging):\n${profileContext}\n` : '',
-      targetJobContext,
-      context ? `## Relevant Knowledge Base Context:\n${context}\n` : '',
-      `## Interview Question (Mode: ${mode === 'technical' ? 'TECHNICAL EXPERT' : 'PERSONAL EXPERIENCE'}):\n${prompt}`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-
     // Configure answer mode limits
     const ansMode = answerMode || 'medium';
     let lengthInstruction = 'Keep your response crisp, point-to-point, and conversational, around 95–125 words. Do not drag the answer.';
@@ -206,12 +198,30 @@ UNIVERSAL RULES (apply in both modes):
 
     const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);
 
+    // Build multi-turn messages array
+    const messages: any[] = [
+      { role: 'system', content: systemText }
+    ];
+
+    if (profileContext || targetJobContext) {
+      messages.push({
+        role: 'system',
+        content: `Background Context:\n${profileContext}\n${targetJobContext}`
+      });
+    }
+
+    if (chatHistory && chatHistory.length > 0) {
+      messages.push(...chatHistory);
+    }
+
+    messages.push({
+      role: 'user',
+      content: `${context ? `## Relevant Knowledge Base Context:\n${context}\n\n` : ''}## Interview Question (Mode: ${mode === 'technical' ? 'TECHNICAL EXPERT' : 'PERSONAL EXPERIENCE'}):\n${prompt}`
+    });
+
     const requestBody = {
       model: this.model,
-      messages: [
-        { role: 'system', content: systemText },
-        { role: 'user', content: userMessage },
-      ],
+      messages,
       temperature: mode === 'technical' ? 0.4 : 0.3,
       top_p: 0.9,
       max_tokens: maxTokens,

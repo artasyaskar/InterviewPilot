@@ -113,7 +113,8 @@ Reflection: (1 sentence learning)`;
     context?: string,
     profile?: Profile,
     onChunk?: (chunk: string) => void,
-    answerMode?: 'short' | 'medium' | 'detailed'
+    answerMode?: 'short' | 'medium' | 'detailed',
+    chatHistory?: any[]
   ): Promise<OllamaResponse> {
     const profileContext = profile ? this.formatProfile(profile) : '';
     
@@ -125,9 +126,15 @@ Reflection: (1 sentence learning)`;
 
     const targetJobContext = profile?.targetJob ? `## Target Job Context (Tailor answers to this role)\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${truncateText(profile.targetJob.description)}\nRequirements: ${truncateText(profile.targetJob.requirements)}\n` : '';
 
+    let historyText = '';
+    if (chatHistory && chatHistory.length > 0) {
+      historyText = `## Previous Conversation History:\n` + chatHistory.map(m => `${m.role === 'user' ? 'Interviewer' : 'Candidate'}: ${m.content}`).join('\n') + '\n\n';
+    }
+
     const fullPrompt = [
       profileContext ? `## Candidate Profile\n${profileContext}\n` : '',
       targetJobContext,
+      historyText,
       context ? `## Retrieved Grounded Context\n${context}\n` : '',
       `## Interview Question\n${prompt}\n`,
       '## Your Task\nProvide a natural suggested response matching the formatting rules using ONLY verified facts. If context is missing, output the fallback message.',

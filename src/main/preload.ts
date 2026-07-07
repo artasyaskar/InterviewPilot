@@ -64,8 +64,8 @@ const electronAPI: ElectronAPI = {
   ),
 
   // --- Ollama ---
-  generateResponse: (prompt: string, context?: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_GENERATE, prompt, context),
+  generateResponse: (prompt: string, context?: string, chatHistory?: any[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_GENERATE, prompt, context, chatHistory),
 
   checkOllamaHealth: () =>
     ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_HEALTH),

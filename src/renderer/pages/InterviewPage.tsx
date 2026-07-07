@@ -22,23 +22,24 @@ export default function InterviewPage() {
   const ollama = useOllama();
   const [currentQuestion, setCurrentQuestion] = useState('');
   const [aiConnected, setAiConnected] = useState(false);
+  const [chatHistory, setChatHistory] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const [activeQuestion, setActiveQuestion] = useState('');
 
-  // Turn tracking
-  const [activeTurn, setActiveTurn] = useState<'interviewer' | 'candidate'>('interviewer');
-  const [cumulativeSpokenAnswer, setCumulativeSpokenAnswer] = useState('');
-
-  const activeTurnRef = useRef(activeTurn);
-  const isGeneratingRef = useRef(ollama.isGenerating);
-
-  useEffect(() => { activeTurnRef.current = activeTurn; }, [activeTurn]);
-  useEffect(() => { isGeneratingRef.current = ollama.isGenerating; }, [ollama.isGenerating]);
-
-  // Clear the question input box when AI finishes generating
+  // Clear the question input box and save Q&A to history when AI finishes generating
   useEffect(() => {
     if (!ollama.isGenerating) {
       setCurrentQuestion('');
+      
+      if (ollama.suggestion && activeQuestion) {
+        setChatHistory((prev) => [
+          ...prev,
+          { role: 'user', content: activeQuestion },
+          { role: 'assistant', content: ollama.suggestion },
+        ]);
+        setActiveQuestion('');
+      }
     }
-  }, [ollama.isGenerating]);
+  }, [ollama.isGenerating, ollama.suggestion, activeQuestion]);
 
   // ── Keyboard Shortcut (Space = Start/Stop Recording & Transcribe) ──────
   useEffect(() => {
@@ -61,24 +62,20 @@ export default function InterviewPage() {
     (transcribedText: string) => {
       if (!transcribedText.trim()) return;
 
-      if (activeTurnRef.current === 'candidate') {
-        // Ignore voice input during candidate turn (manual scroll only)
-        return;
-      }
-
       // Interviewer speaking → question
       transcription.addVoiceQuestion(transcribedText);
       setCurrentQuestion(transcribedText);
+      setActiveQuestion(transcribedText);
 
-      if (!isGeneratingRef.current) {
+      if (!ollama.isGenerating) {
         const recentContext = transcription.transcript
           .slice(-4)
           .map((e) => e.text)
           .join(' ');
-        ollama.generateSuggestion(transcribedText, recentContext);
+        ollama.generateSuggestion(transcribedText, recentContext, chatHistory);
       }
     },
-    [transcription, ollama]
+    [transcription, ollama, chatHistory]
   );
 
   const audio = useAudio(handleVoiceSegment);
@@ -95,12 +92,13 @@ export default function InterviewPage() {
   const handleSubmitQuestion = useCallback(() => {
     if (!currentQuestion.trim()) return;
     transcription.addManualEntry(currentQuestion, 'question');
+    setActiveQuestion(currentQuestion);
     const recentContext = transcription.transcript
       .slice(-4)
       .map((e) => e.text)
       .join(' ');
-    ollama.generateSuggestion(currentQuestion, recentContext);
-  }, [currentQuestion, transcription, ollama]);
+    ollama.generateSuggestion(currentQuestion, recentContext, chatHistory);
+  }, [currentQuestion, transcription, ollama, chatHistory]);
 
   return (
     <div className="flex h-full flex-col">
@@ -163,7 +161,7 @@ export default function InterviewPage() {
             suggestion={ollama.suggestion}
             isGenerating={ollama.isGenerating}
             error={ollama.error}
-            activeTurn={activeTurn}
+            activeTurn="interviewer"
             onGenerate={handleSubmitQuestion}
           />
 

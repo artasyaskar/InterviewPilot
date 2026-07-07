@@ -17,7 +17,7 @@ interface UseOllamaReturn {
   error: string | null;
   healthStatus: OllamaHealthStatus | null;
   metrics: GenerationMetrics | null;
-  generateSuggestion: (question: string, context?: string) => Promise<void>;
+  generateSuggestion: (question: string, context?: string, chatHistory?: any[]) => Promise<void>;
   checkHealth: () => Promise<OllamaHealthStatus>;
 }
 
@@ -51,14 +51,14 @@ export function useOllama(): UseOllamaReturn {
    * Translates low-level errors into user-friendly messages.
    */
   const generateSuggestion = useCallback(
-    async (question: string, context?: string) => {
+    async (question: string, context?: string, chatHistory?: any[]) => {
       if (!question.trim()) return;
-
+ 
       setIsGenerating(true);
       setError(null);
       setSuggestion('');
       setMetrics(null);
-
+ 
       try {
         let accumulated = '';
         const unsubscribe = window.electronAPI.onOllamaStream((chunk: string) => {
@@ -71,10 +71,11 @@ export function useOllama(): UseOllamaReturn {
           }
           setSuggestion(displayText);
         });
-
+ 
         const response = await window.electronAPI.generateResponse(
           question,
-          context
+          context,
+          chatHistory
         );
         
         // Final cleanup of tags just in case

@@ -93,14 +93,16 @@ function registerIpcHandlers(): void {
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.OLLAMA_GENERATE, async (_event, prompt: string) => {
+  ipcMain.handle(IPC_CHANNELS.OLLAMA_GENERATE, async (_event, prompt: string, _contextDummy?: string, chatHistory?: any[]) => {
     const totalStartTime = Date.now();
     try {
-      // 1. Check local response cache first
-      const cached = responseCache.get(prompt);
-      if (cached) {
-        // Resolve instantly for cached hits
-        return cached.response;
+      // 1. Check local response cache first (only if no chat history to avoid stale answers)
+      if (!chatHistory || chatHistory.length === 0) {
+        const cached = responseCache.get(prompt);
+        if (cached) {
+          // Resolve instantly for cached hits
+          return cached.response;
+        }
       }
 
       const profile = await storageService.getProfile();
@@ -120,13 +122,13 @@ function registerIpcHandlers(): void {
       const { service, provider } = await getActiveAIService();
 
       // 4. Generate response via active provider
-      console.log(`[AI] Using provider: ${provider}`);
+      console.log(`[AI] Using provider: ${provider} (chatHistory length: ${chatHistory?.length || 0})`);
       const generationStartTime = Date.now();
       const response = await service.generateResponse(prompt, contextString, profile, (chunk) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC_CHANNELS.OLLAMA_STREAM, chunk);
         }
-      }, settings.answerMode);
+      }, settings.answerMode, chatHistory);
       const generationTimeMs = Date.now() - generationStartTime;
       const totalTimeMs = Date.now() - totalStartTime;
 

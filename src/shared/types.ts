@@ -266,7 +266,7 @@ export interface ElectronAPI {
   onTranscriptionError: (callback: (error: string) => void) => () => void;
 
   // Ollama
-  generateResponse: (prompt: string, context?: string) => Promise<OllamaResponse>;
+  generateResponse: (prompt: string, context?: string, chatHistory?: any[]) => Promise<OllamaResponse>;
   checkOllamaHealth: () => Promise<OllamaHealthStatus>;
   onOllamaStream: (callback: (chunk: string) => void) => () => void;
 
