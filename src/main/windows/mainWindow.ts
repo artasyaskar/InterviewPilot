@@ -56,6 +56,10 @@ export function createMainWindow(): BrowserWindow {
       } else if (input.key === '0') {
         mainWindow.webContents.setZoomLevel(0);
         event.preventDefault();
+      } else if (input.key.toLowerCase() === 'h') {
+        const currentOpacity = mainWindow.getOpacity();
+        mainWindow.setOpacity(currentOpacity < 0.9 ? 1.0 : 0.1);
+        event.preventDefault();
       }
     }
   });
