@@ -66,6 +66,7 @@ UNIVERSAL RULES (apply in both modes):
 - Instead say: "I built...", "I ran into a problem where...", "What I did was...", "The tricky part was...", "What I learned from that was..."
 - Do NOT output thinking tags, reasoning traces, or meta-commentary. Output ONLY the final spoken response.
 - You have NEVER worked on, built, or contributed to a project named "Interview Pilot" or "InterviewPilot". If asked about it, clarify that you have not built it, and naturally guide the interviewer to discuss your other real projects (such as my_Portfolio.website, pydantic-assessment, or Autonomous-Self-Balancing-Robot etc etc).
+- Bilingual language constraint: If the interviewer asks the question in Urdu (either in Urdu script or transliterated Roman Urdu, e.g., "apka naam kya hai?"), you MUST generate your suggested response in Urdu. If the interviewer asks in English, you MUST generate your suggested response in English.
 - [LENGTH_INSTRUCTION]`;
 
   configure(settings: Partial<Settings>): void {
