@@ -13,7 +13,6 @@ interface SuggestionsPanelProps {
   suggestion: string;
   isGenerating: boolean;
   error: string | null;
-  spokenText?: string;
   activeTurn?: 'interviewer' | 'candidate';
   onGenerate?: () => void;
 }
@@ -22,7 +21,6 @@ export default function SuggestionsPanel({
   suggestion,
   isGenerating,
   error,
-  spokenText = '',
   activeTurn = 'interviewer',
   onGenerate,
 }: SuggestionsPanelProps) {
@@ -35,36 +33,25 @@ export default function SuggestionsPanel({
     }
   };
 
-  // Calculate scroll progress based on spoken word count vs total suggestion word count
-  const scrollProgress = useMemo(() => {
-    if (!suggestion || !spokenText || activeTurn !== 'candidate') return 0;
-    const totalWords = suggestion.split(/\s+/).length;
-    const spokenWords = spokenText.split(/\s+/).filter(Boolean).length;
-    if (totalWords === 0) return 0;
-    
-    // Apply a 1.3x multiplier to make the scroll progress slightly faster than the reading pace.
-    // We also add a small fixed buffer (+3 words) to jump ahead initially.
-    const acceleratedWords = (spokenWords * 1.3) + 3;
-    
-    return Math.min(1, acceleratedWords / totalWords);
-  }, [suggestion, spokenText, activeTurn]);
-
-  // Smooth auto-scroll proportional to speaking progress
+  // Manual scroll with Arrow Keys
   useEffect(() => {
-    if (!scrollContainerRef.current || !contentRef.current) return;
-    if (activeTurn !== 'candidate' || !suggestion) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!scrollContainerRef.current) return;
+      
+      const scrollAmount = 60; // Pixels to scroll per keypress
 
-    const container = scrollContainerRef.current;
-    const contentHeight = contentRef.current.scrollHeight;
-    const viewportHeight = container.clientHeight;
-    const maxScroll = Math.max(0, contentHeight - viewportHeight);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        scrollContainerRef.current.scrollBy({ top: scrollAmount, behavior: 'smooth' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        scrollContainerRef.current.scrollBy({ top: -scrollAmount, behavior: 'smooth' });
+      }
+    };
 
-    const targetScroll = scrollProgress * maxScroll;
-    container.scrollTo({
-      top: targetScroll,
-      behavior: 'smooth',
-    });
-  }, [scrollProgress, activeTurn, suggestion]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-surface-300/50 bg-surface-50/30 backdrop-blur">
@@ -77,12 +64,6 @@ export default function SuggestionsPanel({
             />
           </svg>
           <h3 className="text-sm font-semibold text-slate-200">AI Coach</h3>
-
-          {suggestion && activeTurn === 'candidate' && (
-            <span className="ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 animate-pulse">
-              📖 Teleprompter Active
-            </span>
-          )}
         </div>
         <div className="flex items-center gap-2">
           {suggestion && (
@@ -159,15 +140,7 @@ export default function SuggestionsPanel({
         )}
       </div>
 
-      {/* Scroll progress bar at bottom */}
-      {activeTurn === 'candidate' && suggestion && (
-        <div className="h-1 bg-surface-300/20">
-          <div
-            className="h-full bg-gradient-to-r from-emerald-500 to-accent transition-all duration-500 ease-out"
-            style={{ width: `${scrollProgress * 100}%` }}
-          />
-        </div>
-      )}
+
     </div>
   );
 }

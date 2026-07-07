@@ -118,9 +118,7 @@ export default function InterviewPage() {
             }}
             placeholder={
               audio.isListening
-                ? activeTurn === 'interviewer'
-                  ? '🎙️ Listening for interviewer question...'
-                  : '🗣️ Reading response — press Ctrl for next question'
+                ? '🎙️ Listening for interviewer question...'
                 : 'Type a question or start listening'
             }
             className="input-field flex-1"
@@ -128,7 +126,7 @@ export default function InterviewPage() {
           <button
             id="btn-ask-ai"
             onClick={handleSubmitQuestion}
-            disabled={!currentQuestion.trim() || ollama.isGenerating || activeTurn === 'candidate'}
+            disabled={!currentQuestion.trim() || ollama.isGenerating}
             className="btn-primary px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             Ask AI
