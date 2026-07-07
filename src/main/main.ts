@@ -122,13 +122,15 @@ function registerIpcHandlers(): void {
       const { service, provider } = await getActiveAIService();
 
       // 4. Generate response via active provider
-      console.log(`[AI] Using provider: ${provider} (chatHistory length: ${chatHistory?.length || 0})`);
+      // Keep only the last 4 messages (2 turns: 2 user, 2 assistant) to avoid exceeding free-tier API token limits (TPM)
+      const prunedHistory = chatHistory ? chatHistory.slice(-4) : [];
+      console.log(`[AI] Using provider: ${provider} (chatHistory length: ${chatHistory?.length || 0}, pruned to: ${prunedHistory.length})`);
       const generationStartTime = Date.now();
       const response = await service.generateResponse(prompt, contextString, profile, (chunk) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC_CHANNELS.OLLAMA_STREAM, chunk);
         }
-      }, settings.answerMode, chatHistory);
+      }, settings.answerMode, prunedHistory);
       const generationTimeMs = Date.now() - generationStartTime;
       const totalTimeMs = Date.now() - totalStartTime;
 
