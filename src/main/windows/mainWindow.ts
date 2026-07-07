@@ -58,7 +58,7 @@ export function createMainWindow(): BrowserWindow {
         event.preventDefault();
       } else if (input.key.toLowerCase() === 'h') {
         const currentOpacity = mainWindow.getOpacity();
-        mainWindow.setOpacity(currentOpacity < 0.9 ? 1.0 : 0.1);
+        mainWindow.setOpacity(currentOpacity < 0.9 ? 1.0 : 0.3);
         event.preventDefault();
       }
     }
