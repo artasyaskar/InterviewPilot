@@ -22,8 +22,8 @@ export function createMainWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: windowWidth,
     height: windowHeight,
-    minWidth: 900,
-    minHeight: 600,
+    minWidth: 320,
+    minHeight: 200,
     center: true,
     title: 'InterviewPilot',
     backgroundColor: '#0a0a12',
@@ -40,6 +40,24 @@ export function createMainWindow(): BrowserWindow {
     show: false,
     titleBarStyle: 'default',
     autoHideMenuBar: true,
+  });
+
+  // Handle zooming using standard browser keyboard shortcuts (Ctrl + =, Ctrl + -, Ctrl + 0)
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.control && input.type === 'keyDown') {
+      if (input.key === '=' || input.key === '+') {
+        const currentZoom = mainWindow.webContents.getZoomLevel();
+        mainWindow.webContents.setZoomLevel(Math.min(currentZoom + 0.5, 3.0));
+        event.preventDefault();
+      } else if (input.key === '-') {
+        const currentZoom = mainWindow.webContents.getZoomLevel();
+        mainWindow.webContents.setZoomLevel(Math.max(currentZoom - 0.5, -2.0));
+        event.preventDefault();
+      } else if (input.key === '0') {
+        mainWindow.webContents.setZoomLevel(0);
+        event.preventDefault();
+      }
+    }
   });
 
   // Show window after renderer paints first frame
