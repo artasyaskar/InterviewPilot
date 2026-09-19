@@ -10,7 +10,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Profile, Session } from '../../shared/types';
+import type { Profile, Session, MobileServerStatus } from '../../shared/types';
 
 interface HomePageProps {
   ollamaConnected: boolean;
@@ -20,17 +20,21 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [mobileStatus, setMobileStatus] = useState<MobileServerStatus | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [p, s] = await Promise.all([
+        const [p, s, m] = await Promise.all([
           window.electronAPI.getProfile(),
           window.electronAPI.listSessions(),
+          window.electronAPI.getMobileStatus ? window.electronAPI.getMobileStatus() : null,
         ]);
         setProfile(p);
         setSessions(s);
+        setMobileStatus(m);
       } catch (error) {
         console.error('Failed to load home data:', error);
       } finally {
@@ -40,6 +44,12 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
     loadData();
   }, []);
 
+  const handleCopyUrl = (url: string) => {
+    navigator.clipboard.writeText(url);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 2000);
+  };
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -48,16 +58,62 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
     );
   }
 
+  const primaryMobileUrl = mobileStatus?.localUrls?.[1] || mobileStatus?.localUrls?.[0] || 'http://localhost:3000';
+
   return (
     <div className="animate-fade-in p-8">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gradient">
-          Welcome to InterviewPilot
-        </h1>
-        <p className="mt-2 text-slate-400">
-          Your AI-powered interview practice assistant
-        </p>
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-gradient">
+            Welcome to InterviewPilot
+          </h1>
+          <p className="mt-1 text-slate-400">
+            Educational & Experimental AI Interview Assistant
+          </p>
+        </div>
+      </div>
+
+      {/* Mobile Stealth Companion Card */}
+      <div className="mb-8 overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/40 via-surface-100/50 to-indigo-950/30 p-6 backdrop-blur shadow-xl">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-400 border border-emerald-500/30">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                MOBILE STEALTH ACTIVE
+              </span>
+              <span className="text-xs text-slate-400 font-medium">
+                {mobileStatus?.connectedClients || 0} device(s) connected
+              </span>
+            </div>
+            <h3 className="text-xl font-bold text-slate-100">
+              Run on Laptop Silently — View Everything on Phone
+            </h3>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              Keep your laptop screen 100% clean during screen-sharing. Open this URL on your mobile browser (connect phone to same Wi-Fi / Hotspot):
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex items-center rounded-xl bg-black/60 border border-surface-300/40 px-4 py-2.5 font-mono text-sm text-emerald-300 shadow-inner">
+              <span className="select-all">{primaryMobileUrl}</span>
+            </div>
+            <button
+              onClick={() => handleCopyUrl(primaryMobileUrl)}
+              className="btn-secondary whitespace-nowrap px-4 py-2.5 text-sm font-semibold"
+            >
+              {copiedUrl ? '✓ Copied!' : 'Copy Link'}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 pt-4 border-t border-emerald-500/10 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-2">
+          <span>💡 <strong>Stealth Tip:</strong> Prop your smartphone directly beneath the laptop camera to maintain 100% natural eye contact.</span>
+          <span className="font-mono bg-surface-300/20 px-2 py-0.5 rounded text-slate-300">
+            Headless mode: npm run dev -- --headless
+          </span>
+        </div>
       </div>
 
       {/* Status Cards */}

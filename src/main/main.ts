@@ -21,6 +21,9 @@ import { CaptureResearchService } from './services/captureResearchService';
 import { KnowledgeService } from './services/knowledgeService';
 import { ResponseCache } from './services/responseCache';
 import { ContextBuilder } from './services/contextBuilder';
+import { ScreenCaptureService } from './services/screenCaptureService';
+import { CodeSolverService } from './services/codeSolverService';
+import { MobileServer } from './services/mobileServer';
 import { IPC_CHANNELS } from '../shared/types';
 import type { Profile, Settings, Session, ProjectEntry, GenerationMetrics } from '../shared/types';
 
@@ -39,6 +42,9 @@ const captureResearchService = new CaptureResearchService();
 const knowledgeService = new KnowledgeService(storageService.getDataDir());
 const responseCache = new ResponseCache();
 const contextBuilder = new ContextBuilder();
+const screenCaptureService = new ScreenCaptureService();
+const codeSolverService = new CodeSolverService();
+const mobileServer = new MobileServer();
 
 /** Returns the active AI service based on user settings */
 async function getActiveAIService() {
@@ -82,6 +88,18 @@ function registerIpcHandlers(): void {
     try {
       const buffer = Buffer.from(chunk);
       const result = await transcriptionService.transcribe(buffer);
+
+      if (result && result.text) {
+        mobileServer.broadcast({
+          type: 'transcript_update',
+          payload: {
+            id: `tr_${Date.now()}`,
+            type: 'question',
+            text: result.text,
+            timestamp: new Date().toISOString(),
+          },
+        });
+      }
 
       return result;
     } catch (error) {
@@ -130,7 +148,16 @@ function registerIpcHandlers(): void {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC_CHANNELS.OLLAMA_STREAM, chunk);
         }
+        mobileServer.broadcast({
+          type: 'coach_stream',
+          payload: chunk,
+        });
       }, settings.answerMode, prunedHistory);
+
+      mobileServer.broadcast({
+        type: 'coach_done',
+        payload: response.response,
+      });
       const generationTimeMs = Date.now() - generationStartTime;
       const totalTimeMs = Date.now() - totalStartTime;
 
@@ -418,6 +445,58 @@ function registerIpcHandlers(): void {
 
   // --- Session Handlers ---
 
+  // --- Coding & Screen Analysis Handlers ---
+
+  ipcMain.handle(IPC_CHANNELS.CODING_SOLVE_SCREEN, async (_event, language = 'python') => {
+    try {
+      console.log(`[CodingSolve] Initiating screen solve for language: ${language}...`);
+      mobileServer.broadcast({
+        type: 'coding_status',
+        payload: { status: 'analyzing', message: 'Analyzing laptop screen...' },
+      });
+
+      const snapshot = await screenCaptureService.capturePrimaryScreen();
+      const solution = await codeSolverService.solveFromImage(snapshot.dataUrl, language, (chunk) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(IPC_CHANNELS.CODING_STREAM, chunk);
+        }
+        mobileServer.broadcast({
+          type: 'coding_stream',
+          payload: chunk,
+        });
+      });
+
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.CODING_RESPONSE, solution);
+      }
+      mobileServer.broadcast({
+        type: 'coding_done',
+        payload: solution,
+      });
+
+      return solution;
+    } catch (error: any) {
+      console.error('[CodingSolve] Failed:', error);
+      mobileServer.broadcast({
+        type: 'error',
+        payload: { message: error.message || String(error) },
+      });
+      throw error;
+    }
+  });
+
+  // --- Mobile Companion Server Handlers ---
+
+  ipcMain.handle(IPC_CHANNELS.MOBILE_GET_STATUS, async () => {
+    return mobileServer.getStatus();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MOBILE_START_SERVER, async (_event, port = 3000) => {
+    return mobileServer.start(port);
+  });
+
+  // --- Session Handlers ---
+
   ipcMain.handle(IPC_CHANNELS.SESSIONS_LIST, async () => {
     return storageService.listSessions();
   });
@@ -446,8 +525,39 @@ app.whenReady().then(async () => {
   const settings = await storageService.getSettings();
   ollamaService.configure(settings);
   groqService.configure(settings);
+  codeSolverService.configure(settings);
   transcriptionService.configure(settings);
   knowledgeService.configure(settings);
+
+  // Setup Mobile Server Handlers
+  mobileServer.onSnapSolve = async (language = 'python') => {
+    console.log(`[MobileServer] Remote SnapSolve triggered for: ${language}`);
+    const snapshot = await screenCaptureService.capturePrimaryScreen();
+    const solution = await codeSolverService.solveFromImage(snapshot.dataUrl, language, (chunk) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.CODING_STREAM, chunk);
+      }
+      mobileServer.broadcast({ type: 'coding_stream', payload: chunk });
+    });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC_CHANNELS.CODING_RESPONSE, solution);
+    }
+    return solution;
+  };
+
+  mobileServer.onAskQuestion = async (question: string) => {
+    console.log(`[MobileServer] Remote question asked: "${question}"`);
+    const { service } = await getActiveAIService();
+    const currentProfile = await storageService.getProfile();
+    const currentSettings = await storageService.getSettings();
+    const resp = await service.generateResponse(question, '', currentProfile, (chunk) => {
+      mobileServer.broadcast({ type: 'coach_stream', payload: chunk });
+    }, currentSettings.answerMode);
+    mobileServer.broadcast({ type: 'coach_done', payload: resp.response });
+  };
+
+  // Start Mobile Companion Server on port 3000
+  await mobileServer.start(3000);
 
   const activeProvider = settings.aiProvider === 'groq' && settings.groqApiKey
     ? `Groq (${settings.groqModel || 'llama-3.1-8b-instant'})`
@@ -463,21 +573,31 @@ app.whenReady().then(async () => {
   // 3. Register IPC handlers before any window is created
   registerIpcHandlers();
 
-  // 4. Create the main application window
-  mainWindow = createMainWindow();
+  // 4. Check for Headless / Stealth Flag
+  const isHeadless = process.argv.includes('--headless') || process.argv.includes('--stealth');
 
-  // 5. Apply content protection if previously enabled
-  if (settings.contentProtection) {
-    mainWindow.setContentProtection(true);
+  if (!isHeadless) {
+    // Create the main application window
+    mainWindow = createMainWindow();
+
+    // 5. Apply content protection if previously enabled
+    if (settings.contentProtection) {
+      mainWindow.setContentProtection(true);
+    }
+
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+    });
+  } else {
+    console.log(`\n======================================================`);
+    console.log(`[InterviewPilot] 🥷 STEALTH HEADLESS MODE ACTIVE`);
+    console.log(`Zero windows on laptop screen. Use your smartphone!`);
+    console.log(`======================================================\n`);
   }
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
 
   // macOS convention: re-create window when dock icon is clicked
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (BrowserWindow.getAllWindows().length === 0 && !isHeadless) {
       mainWindow = createMainWindow();
     }
   });

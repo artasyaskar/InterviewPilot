@@ -16,6 +16,7 @@ import ControlBar from '../components/ControlBar';
 import { useAudio } from '../hooks/useAudio';
 import { useTranscription } from '../hooks/useTranscription';
 import { useOllama } from '../hooks/useOllama';
+import type { CodingSolution } from '../../shared/types';
 
 export default function InterviewPage() {
   const transcription = useTranscription();
@@ -24,6 +25,13 @@ export default function InterviewPage() {
   const [aiConnected, setAiConnected] = useState(false);
   const [chatHistory, setChatHistory] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [activeQuestion, setActiveQuestion] = useState('');
+
+  // Live Screen Coding Solver States
+  const [selectedLanguage, setSelectedLanguage] = useState('python');
+  const [isSolvingScreen, setIsSolvingScreen] = useState(false);
+  const [codingSolution, setCodingSolution] = useState<CodingSolution | null>(null);
+  const [showCodingModal, setShowCodingModal] = useState(false);
+  const [streamingCode, setStreamingCode] = useState('');
 
   // Clear the question input box and save Q&A to history when AI finishes generating
   useEffect(() => {
@@ -88,6 +96,42 @@ export default function InterviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Listen for live streaming code chunks
+  useEffect(() => {
+    if (window.electronAPI.onCodingStream) {
+      const unsub = window.electronAPI.onCodingStream((chunk) => {
+        setStreamingCode((prev) => prev + chunk);
+      });
+      return () => unsub();
+    }
+  }, []);
+
+  // Listen for completed coding solution
+  useEffect(() => {
+    if (window.electronAPI.onCodingResponse) {
+      const unsub = window.electronAPI.onCodingResponse((sol) => {
+        setCodingSolution(sol);
+        setIsSolvingScreen(false);
+        setShowCodingModal(true);
+      });
+      return () => unsub();
+    }
+  }, []);
+
+  const handleSnapSolveScreen = async () => {
+    setIsSolvingScreen(true);
+    setStreamingCode('');
+    setShowCodingModal(true);
+    try {
+      const sol = await window.electronAPI.solveCodingScreen(selectedLanguage);
+      setCodingSolution(sol);
+    } catch (e: any) {
+      console.error('Screen solve failed:', e);
+    } finally {
+      setIsSolvingScreen(false);
+    }
+  };
+
   // Manual submit
   const handleSubmitQuestion = useCallback(() => {
     if (!currentQuestion.trim()) return;
@@ -104,7 +148,7 @@ export default function InterviewPage() {
     <div className="flex h-full flex-col">
       {/* Header bar */}
       <div className="border-b border-surface-300/50 bg-surface/60 px-6 py-4 backdrop-blur-sm">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <label className="shrink-0 text-xs font-medium uppercase tracking-wider text-slate-400">
             Question
           </label>
@@ -121,7 +165,7 @@ export default function InterviewPage() {
                 ? '🎙️ Listening for interviewer question...'
                 : 'Type a question or start listening'
             }
-            className="input-field flex-1"
+            className="input-field flex-1 min-w-[200px]"
           />
           <button
             id="btn-ask-ai"
@@ -131,6 +175,32 @@ export default function InterviewPage() {
           >
             Ask AI
           </button>
+
+          {/* Live Screen Coding Controls */}
+          <div className="flex items-center gap-2 border-l border-surface-300/40 pl-3">
+            <select
+              value={selectedLanguage}
+              onChange={(e) => setSelectedLanguage(e.target.value)}
+              className="rounded-lg border border-surface-300/40 bg-surface-200/80 px-2.5 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-accent"
+            >
+              <option value="python">Python</option>
+              <option value="typescript">TypeScript</option>
+              <option value="java">Java</option>
+              <option value="cpp">C++</option>
+              <option value="go">Go</option>
+            </select>
+
+            <button
+              onClick={handleSnapSolveScreen}
+              disabled={isSolvingScreen}
+              className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-emerald-950/40 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 transition-all active:scale-95"
+            >
+              <span className={isSolvingScreen ? 'animate-spin' : ''}>
+                {isSolvingScreen ? '⏳' : '📸'}
+              </span>
+              <span>{isSolvingScreen ? 'Solving Screen...' : 'Snap & Solve Screen'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Turn status + Ctrl hint */}
@@ -140,6 +210,10 @@ export default function InterviewPage() {
             <span className="text-xs font-medium text-slate-200">
               Session Active — Press <kbd className="bg-surface-300/40 px-1.5 py-0.5 rounded text-slate-300 font-bold mx-0.5">Space</kbd> to start/stop recording your question
             </span>
+          </div>
+
+          <div className="text-xs text-slate-400">
+            📱 Mobile Sync Active on <span className="text-emerald-400 font-mono">:3000</span>
           </div>
         </div>
       </div>
@@ -183,6 +257,117 @@ export default function InterviewPage() {
         onStopListening={audio.stopListening}
         onDeviceChange={audio.selectDevice}
       />
+
+      {/* Live Coding Solution Modal / Overlay */}
+      {showCodingModal && (
+        <CodingSolutionModal
+          solution={codingSolution}
+          isSolving={isSolvingScreen}
+          streamingText={streamingCode}
+          onClose={() => setShowCodingModal(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function CodingSolutionModal({
+  solution,
+  isSolving,
+  streamingText,
+  onClose,
+}: {
+  solution: CodingSolution | null;
+  isSolving: boolean;
+  streamingText: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    if (solution?.code) {
+      navigator.clipboard.writeText(solution.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-md animate-fade-in">
+      <div className="flex h-[85vh] w-full max-w-4xl flex-col rounded-2xl border border-emerald-500/30 bg-[#09090f] shadow-2xl shadow-emerald-950/50 overflow-hidden">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between border-b border-surface-300/30 bg-surface-100/50 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 font-bold">
+              💻
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-100">
+                {solution?.problemTitle || (isSolving ? 'Analyzing Screen & Problem...' : 'Live Coding Solution')}
+              </h2>
+              <span className="text-xs text-slate-400">
+                {isSolving ? 'Extracting problem and generating optimal code' : `Language: ${solution?.language?.toUpperCase() || 'PYTHON'}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {solution?.code && (
+              <button
+                onClick={handleCopy}
+                className="btn-secondary px-3 py-1.5 text-xs font-semibold"
+              >
+                {copied ? '✓ Copied Code!' : '📋 Copy Code'}
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-surface-200/50 hover:text-slate-200"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Modal Body */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Spoken Pitch */}
+          {solution?.spokenPitch && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4">
+              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-sky-400">
+                🗣️ What To Say Out Loud (30-Second Interviewer Pitch)
+              </div>
+              <p className="text-sm font-medium leading-relaxed text-sky-200">
+                "{solution.spokenPitch}"
+              </p>
+            </div>
+          )}
+
+          {/* Complexity Badges */}
+          {solution && (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 px-3 py-1.5 text-xs font-mono text-purple-300">
+                <strong>Time Complexity:</strong> {solution.timeComplexity}
+              </div>
+              <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/20 px-3 py-1.5 text-xs font-mono text-indigo-300">
+                <strong>Space Complexity:</strong> {solution.spaceComplexity}
+              </div>
+            </div>
+          )}
+
+          {/* Code Section */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-400">
+              <span>Optimal Production Code</span>
+              {isSolving && <span className="animate-pulse text-emerald-400">Generating live...</span>}
+            </div>
+
+            <pre className="rounded-xl border border-surface-300/30 bg-black/90 p-4 font-mono text-xs leading-relaxed text-slate-200 overflow-x-auto select-text">
+              <code>{solution?.code || streamingText || '// Code will appear here in real-time...'}</code>
+            </pre>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

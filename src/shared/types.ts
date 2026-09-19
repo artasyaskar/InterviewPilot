@@ -208,6 +208,50 @@ export interface TranscriptEntry {
 }
 
 // ============================================================
+// Live Coding & Screen Solver Models
+// ============================================================
+
+export interface CodingSolution {
+  id: string;
+  timestamp: string;
+  problemTitle: string;
+  problemDescription: string;
+  spokenPitch: string;
+  language: string;
+  code: string;
+  timeComplexity: string;
+  spaceComplexity: string;
+  testCases?: Array<{ input: string; expectedOutput: string; explanation?: string }>;
+  explanation?: string[];
+  dryRun?: string;
+  status?: 'analyzing' | 'generating' | 'completed' | 'error';
+  error?: string;
+}
+
+// ============================================================
+// Mobile Companion Server Models
+// ============================================================
+
+export interface MobileServerStatus {
+  isRunning: boolean;
+  port: number;
+  localIp: string;
+  localUrls: string[];
+  connectedClients: number;
+  qrCodeDataUrl?: string;
+}
+
+export interface MobileClientMessage {
+  type: 'snap_solve' | 'ask_question' | 'set_language' | 'toggle_audio' | 'ping';
+  payload?: any;
+}
+
+export interface MobileServerMessage {
+  type: 'transcript_update' | 'coach_stream' | 'coach_done' | 'coding_stream' | 'coding_done' | 'coding_status' | 'status_update' | 'error';
+  payload: any;
+}
+
+// ============================================================
 // IPC Channel Constants
 // ============================================================
 
@@ -227,6 +271,15 @@ export const IPC_CHANNELS = {
   OLLAMA_RESPONSE: 'ollama:response',
   OLLAMA_HEALTH: 'ollama:health',
   OLLAMA_STREAM: 'ollama:stream',
+
+  // Coding & Screen Analysis
+  CODING_SOLVE_SCREEN: 'coding:solveScreen',
+  CODING_STREAM: 'coding:stream',
+  CODING_RESPONSE: 'coding:response',
+
+  // Mobile Companion Server
+  MOBILE_GET_STATUS: 'mobile:getStatus',
+  MOBILE_START_SERVER: 'mobile:startServer',
 
   // Profile
   PROFILE_GET: 'profile:get',
@@ -269,6 +322,15 @@ export interface ElectronAPI {
   generateResponse: (prompt: string, context?: string, chatHistory?: any[]) => Promise<OllamaResponse>;
   checkOllamaHealth: () => Promise<OllamaHealthStatus>;
   onOllamaStream: (callback: (chunk: string) => void) => () => void;
+
+  // Live Coding & Screen Analysis
+  solveCodingScreen: (language?: string, customPrompt?: string) => Promise<CodingSolution>;
+  onCodingStream: (callback: (chunk: string) => void) => () => void;
+  onCodingResponse: (callback: (solution: CodingSolution) => void) => () => void;
+
+  // Mobile Companion Server
+  getMobileStatus: () => Promise<MobileServerStatus>;
+  startMobileServer: (port?: number) => Promise<MobileServerStatus>;
 
   // Profile
   getProfile: () => Promise<Profile>;

@@ -102,6 +102,20 @@ const electronAPI: ElectronAPI = {
   setContentProtection: (enabled: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.CAPTURE_SET_PROTECTION, enabled),
 
+  // --- Live Coding & Screen Analysis ---
+  solveCodingScreen: (language?: string, customPrompt?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CODING_SOLVE_SCREEN, language, customPrompt),
+
+  onCodingStream: createListener<string>(IPC_CHANNELS.CODING_STREAM),
+  onCodingResponse: createListener<any>(IPC_CHANNELS.CODING_RESPONSE),
+
+  // --- Mobile Companion Server ---
+  getMobileStatus: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.MOBILE_GET_STATUS),
+
+  startMobileServer: (port?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MOBILE_START_SERVER, port),
+
   // --- Sessions ---
   listSessions: () =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_LIST),
