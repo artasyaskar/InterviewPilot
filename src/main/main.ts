@@ -530,6 +530,30 @@ app.whenReady().then(async () => {
   knowledgeService.configure(settings);
 
   // Setup Mobile Server Handlers
+  mobileServer.getSettingsHandler = () => storageService.getSettings();
+  mobileServer.saveSettingsHandler = async (newSettings) => {
+    const current = await storageService.getSettings();
+    const updated = { ...current, ...newSettings };
+    await storageService.saveSettings(updated);
+    ollamaService.configure(updated);
+    groqService.configure(updated);
+    codeSolverService.configure(updated);
+    transcriptionService.configure(updated);
+    return { success: true };
+  };
+  mobileServer.getProfileHandler = () => storageService.getProfile();
+  mobileServer.saveProfileHandler = async (newProfile) => {
+    await storageService.saveProfile(newProfile);
+    await knowledgeService.syncProfile(newProfile);
+    return { success: true };
+  };
+  mobileServer.listSessionsHandler = () => storageService.listSessions();
+  mobileServer.saveSessionHandler = (s) => storageService.saveSession(s);
+  mobileServer.checkHealthHandler = async () => {
+    const { service } = await getActiveAIService();
+    return service.healthCheck();
+  };
+
   mobileServer.onSnapSolve = async (language = 'python') => {
     console.log(`[MobileServer] Remote SnapSolve triggered for: ${language}`);
     const snapshot = await screenCaptureService.capturePrimaryScreen();
@@ -542,18 +566,29 @@ app.whenReady().then(async () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.CODING_RESPONSE, solution);
     }
+    mobileServer.broadcast({ type: 'coding_done', payload: solution });
     return solution;
   };
 
-  mobileServer.onAskQuestion = async (question: string) => {
-    console.log(`[MobileServer] Remote question asked: "${question}"`);
+  mobileServer.onAskQuestion = async (prompt: string, context?: string, chatHistory?: any[]) => {
+    console.log(`[MobileServer] Remote question asked: "${prompt}"`);
     const { service } = await getActiveAIService();
     const currentProfile = await storageService.getProfile();
     const currentSettings = await storageService.getSettings();
-    const resp = await service.generateResponse(question, '', currentProfile, (chunk) => {
+    const matches = await knowledgeService.search(prompt, 6);
+    const intent = contextBuilder.detectIntent(prompt, currentProfile);
+    const { contextString } = contextBuilder.buildContext(prompt, intent, currentProfile, matches);
+
+    const prunedHistory = chatHistory ? chatHistory.slice(-4) : [];
+    const resp = await service.generateResponse(prompt, context || contextString, currentProfile, (chunk) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.OLLAMA_STREAM, chunk);
+      }
       mobileServer.broadcast({ type: 'coach_stream', payload: chunk });
-    }, currentSettings.answerMode);
+    }, currentSettings.answerMode, prunedHistory);
+
     mobileServer.broadcast({ type: 'coach_done', payload: resp.response });
+    return resp;
   };
 
   // Start Mobile Companion Server on port 3000
@@ -576,24 +611,26 @@ app.whenReady().then(async () => {
   // 4. Check for Headless / Stealth Flag
   const isHeadless = process.argv.includes('--headless') || process.argv.includes('--stealth');
 
-  if (!isHeadless) {
-    // Create the main application window
-    mainWindow = createMainWindow();
+  // Create main window (in stealth mode, keep it running invisibly for mic & background processing)
+  mainWindow = createMainWindow();
 
+  if (isHeadless) {
+    mainWindow.hide();
+    mainWindow.setSkipTaskbar(true);
+    console.log(`\n======================================================`);
+    console.log(`[InterviewPilot] 🥷 STEALTH HEADLESS MODE ACTIVE`);
+    console.log(`Zero windows on laptop screen. Full app running on smartphone!`);
+    console.log(`======================================================\n`);
+  } else {
     // 5. Apply content protection if previously enabled
     if (settings.contentProtection) {
       mainWindow.setContentProtection(true);
     }
-
-    mainWindow.on('closed', () => {
-      mainWindow = null;
-    });
-  } else {
-    console.log(`\n======================================================`);
-    console.log(`[InterviewPilot] 🥷 STEALTH HEADLESS MODE ACTIVE`);
-    console.log(`Zero windows on laptop screen. Use your smartphone!`);
-    console.log(`======================================================\n`);
   }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
 
   // macOS convention: re-create window when dock icon is clicked
   app.on('activate', () => {

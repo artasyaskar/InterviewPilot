@@ -10,6 +10,7 @@
     "dev:main": "tsc -p tsconfig.main.json",
     "dev:electron": "wait-on tcp:5173 && cross-env NODE_ENV=development electron .",
     "dev": "npm run dev:main && concurrently -k \"npm run dev:vite\" \"npm run dev:electron\"",
+    "dev:stealth": "npm run dev:main && concurrently -k \"npm run dev:vite\" \"wait-on tcp:5173 && cross-env NODE_ENV=development electron . --headless\"",
     "build": "tsc -p tsconfig.main.json && vite build",
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",
@@ -22,6 +23,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
+    "tesseract.js": "^7.0.0",
     "ws": "^8.21.3"
   },
   "devDependencies": {

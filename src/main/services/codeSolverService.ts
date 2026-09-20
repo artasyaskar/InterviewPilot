@@ -1,22 +1,22 @@
 /**
  * InterviewPilot — Code Solver Service
  *
- * Multimodal & Technical AI service designed for live technical coding interviews.
+ * Technical AI service designed for live technical coding interviews.
  * Analyzes desktop screenshots (LeetCode, HackerRank, CodeSignal, IDEs, browser tabs)
- * or problem text, and generates:
+ * using local OCR + High-Power Groq LLM, and generates:
  * 1. Spoken Candidate Pitch (what to say out loud to the interviewer in 30 seconds)
  * 2. Time & Space Complexity analysis
  * 3. Optimal, production-grade clean code in the requested language
  * 4. Step-by-step test case walkthrough & edge case considerations
  */
 
+import Tesseract from 'tesseract.js';
 import type { Settings, CodingSolution } from '../../shared/types';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 export class CodeSolverService {
   private groqApiKey = '';
-  private visionModel = 'llama-3.2-11b-vision-preview';
   private textModel = 'llama-3.1-8b-instant';
 
   configure(settings: Partial<Settings>): void {
@@ -26,6 +26,7 @@ export class CodeSolverService {
 
   /**
    * Solve a coding challenge from a screenshot image or text prompt.
+   * Uses high-speed local OCR to extract text from the screen, then prompts Groq.
    *
    * @param imageBase64 Base64 data URL or raw base64 string of the screen
    * @param targetLanguage Target programming language (e.g. 'python', 'typescript', 'java', 'cpp')
@@ -42,12 +43,29 @@ export class CodeSolverService {
       );
     }
 
-    const formattedDataUrl = imageBase64.startsWith('data:')
-      ? imageBase64
-      : `data:image/jpeg;base64,${imageBase64}`;
+    try {
+      // 1. Extract clean buffer from base64 data URL
+      const cleanBase64 = imageBase64.replace(/^data:image\/[a-z]+;base64,/, '');
+      const imageBuffer = Buffer.from(cleanBase64, 'base64');
 
-    const promptText = `You are an elite Staff Software Engineer helping a candidate ace a live technical coding interview.
-Analyze the image of the laptop screen. Locate the coding challenge / algorithmic problem statement, constraints, and examples.
+      console.log(`[CodeSolver] Running high-speed OCR on screen capture (${(imageBuffer.length / 1024).toFixed(1)} KB)...`);
+      const ocrStartTime = Date.now();
+      
+      let extractedText = '';
+      try {
+        const ocrResult = await Tesseract.recognize(imageBuffer, 'eng');
+        extractedText = (ocrResult.data?.text || '').trim();
+        console.log(`[CodeSolver] OCR completed in ${Date.now() - ocrStartTime}ms. Extracted ${extractedText.length} characters.`);
+      } catch (ocrErr) {
+        console.warn('[CodeSolver] OCR extraction warning:', ocrErr);
+      }
+
+      const promptText = `You are an elite Staff Software Engineer helping a candidate ace a live technical coding interview.
+The following text was extracted directly from the candidate's screen showing a coding problem or algorithmic prompt:
+
+-------------------- SCREEN OCR TEXT --------------------
+${extractedText || 'No text could be extracted from the screenshot. Please write an optimal solution for the problem visible on screen.'}
+---------------------------------------------------------
 
 Target Language: ${targetLanguage.toUpperCase()}
 
@@ -76,41 +94,57 @@ Generate a structured response adhering strictly to the following markdown templ
 Language Constraint: Respond in 100% standard, professional English. Never use Roman Urdu or filler words.
 Do not output any reasoning tags, <think> tokens, or preamble. Start directly with "# [Problem Title]".`;
 
-    console.log(`[CodeSolver] Sending screen image to Groq (${this.visionModel})...`);
+      console.log(`[CodeSolver] Querying Groq model (${this.textModel}) with problem context...`);
 
-    try {
-      const response = await fetch(GROQ_API_URL, {
+      // 2. Call Groq with text model
+      let activeModel = this.textModel || 'llama-3.1-8b-instant';
+      let response = await fetch(GROQ_API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.groqApiKey}`,
         },
         body: JSON.stringify({
-          model: this.visionModel,
+          model: activeModel,
           messages: [
             {
               role: 'user',
-              content: [
-                { type: 'text', text: promptText },
-                {
-                  type: 'image_url',
-                  image_url: {
-                    url: formattedDataUrl,
-                  },
-                },
-              ],
+              content: promptText,
             },
           ],
           temperature: 0.2,
-          max_tokens: 1800,
+          max_tokens: 1500,
           stream: !!onChunk,
         }),
       });
 
+      // Fallback model check if 404/decommissioned
+      if (!response.ok && response.status === 400) {
+        const errorJson = (await response.json().catch(() => ({}))) as any;
+        if (errorJson.error?.code === 'model_decommissioned' || errorJson.error?.message?.includes('decommissioned')) {
+          console.warn(`[CodeSolver] Model ${activeModel} decommissioned. Falling back to openai/gpt-oss-120b...`);
+          activeModel = 'openai/gpt-oss-120b';
+          response = await fetch(GROQ_API_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${this.groqApiKey}`,
+            },
+            body: JSON.stringify({
+              model: activeModel,
+              messages: [{ role: 'user', content: promptText }],
+              temperature: 0.2,
+              max_tokens: 1500,
+              stream: !!onChunk,
+            }),
+          });
+        }
+      }
+
       if (!response.ok) {
         const errorText = await response.text();
-        console.error(`[CodeSolver] Groq Vision error (${response.status}):`, errorText);
-        throw new Error(`Groq Vision API error (${response.status}): ${errorText}`);
+        console.error(`[CodeSolver] Groq error (${response.status}):`, errorText);
+        throw new Error(`Groq API error (${response.status}): ${errorText}`);
       }
 
       let fullText = '';
@@ -140,7 +174,7 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
                 onChunk(delta);
               }
             } catch {
-              // Ignore partial JSON chunk
+              // Ignore partial chunk
             }
           }
         }
@@ -151,13 +185,13 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
 
       return this.parseMarkdownToSolution(fullText, targetLanguage);
     } catch (err: any) {
-      console.error('[CodeSolver] Vision solve failed:', err);
+      console.error('[CodeSolver] Solve failed:', err);
       return {
         id: `sol_${Date.now()}`,
         timestamp: new Date().toISOString(),
         problemTitle: 'Error Analyzing Screen',
         problemDescription: '',
-        spokenPitch: 'I encountered an error reading the screen. Let me try again or check the API key.',
+        spokenPitch: 'I encountered an error analyzing the problem from screen. Please ensure your problem is clearly visible and try again.',
         language: targetLanguage,
         code: `// Error: ${err.message || String(err)}`,
         timeComplexity: 'N/A',
@@ -172,7 +206,6 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
    * Parse the structured markdown response into a typed CodingSolution object.
    */
   private parseMarkdownToSolution(markdown: string, language: string): CodingSolution {
-    const lines = markdown.split('\n');
     let title = 'Coding Challenge';
     let pitch = '';
     let timeComplexity = 'O(N)';
@@ -204,7 +237,7 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
     if (codeMatch) {
       code = codeMatch[1].trim();
     } else {
-      code = markdown; // fallback
+      code = markdown;
     }
 
     return {

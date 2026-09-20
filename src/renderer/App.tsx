@@ -22,7 +22,7 @@ import TargetJobPage from './pages/TargetJobPage';
 import type { Settings } from '../shared/types';
 
 export default function App() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [ollamaConnected, setOllamaConnected] = useState(false);
 

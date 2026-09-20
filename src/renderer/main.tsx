@@ -8,6 +8,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles/globals.css';
+import { setupWebBridge } from './webBridge';
+
+// Polyfill electronAPI if running in browser / mobile device
+setupWebBridge();
 
 const rootElement = document.getElementById('root');
 
