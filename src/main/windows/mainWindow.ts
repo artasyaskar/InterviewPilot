@@ -34,6 +34,7 @@ export function createMainWindow(isHeadless = false): BrowserWindow {
       nodeIntegration: false,
       sandbox: false, // Required for preload to access Node APIs
       webSecurity: true,
+      backgroundThrottling: false, // Never throttle audio or timers when window is hidden
     },
 
     // Avoid white flash: show only when content is ready
@@ -77,12 +78,17 @@ export function createMainWindow(isHeadless = false): BrowserWindow {
   const isDev = !app.isPackaged;
 
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
+    const url = isHeadless ? 'http://localhost:5173/#/interview' : 'http://localhost:5173';
+    mainWindow.loadURL(url);
     if (!isHeadless) {
       mainWindow.webContents.openDevTools({ mode: 'detach' });
     }
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+    if (isHeadless) {
+      mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'), { hash: '/interview' });
+    } else {
+      mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+    }
   }
 
   // Log load failures for debugging

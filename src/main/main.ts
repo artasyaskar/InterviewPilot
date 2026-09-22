@@ -27,6 +27,9 @@ import { MobileServer } from './services/mobileServer';
 import { IPC_CHANNELS } from '../shared/types';
 import type { Profile, Settings, Session, ProjectEntry, GenerationMetrics } from '../shared/types';
 
+// Ensure Web Audio API and media streams run smoothly without user gesture in background/headless windows
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 // ============================================================
 // Application State
 // ============================================================

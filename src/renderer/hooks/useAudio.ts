@@ -19,9 +19,9 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
 // ── VAD Constants ──────────────────────────────────────────────────────────
-const SPEECH_THRESHOLD = 0.035;     // Raised threshold to filter out breathing clicks and low ambient noise/hiss
-const SILENCE_DURATION_MS = 900;    // Trigger transcription in under 1 second (900ms) of silence
-const MIN_SPEECH_DURATION_MS = 500; // Trigger on questions lasting 0.5s or longer
+const SPEECH_THRESHOLD = 0.02;      // Standard microphone speech detection threshold
+const SILENCE_DURATION_MS = 1200;   // 1.2s silence gap = end of question
+const MIN_SPEECH_DURATION_MS = 400; // Minimum speech to avoid noise triggers
 const VAD_POLL_MS = 100;            // How often to sample volume (ms)
 
 export type VadState = 'idle' | 'listening' | 'speaking' | 'processing';
@@ -66,6 +66,9 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   // Audio state refs
   const vadActiveRef = useRef(false);      // Is mic active?
   const speakingRef = useRef(false);       // Are we currently recording?
+  const vadTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const speechStartRef = useRef<number>(0);
+  const silenceStartRef = useRef<number>(0);
   const animationFrameRef = useRef<number>(0);
   const onSegmentReadyRef = useRef(onSegmentReady);
 
@@ -124,7 +127,11 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
       sum += v * v;
     }
     const rms = Math.sqrt(sum / dataArray.length);
-    setAudioLevel(Math.min(1, rms * 4));
+    const level = Math.min(1, rms * 4);
+    setAudioLevel(level);
+    if (window.electronAPI?.sendAudioLevel) {
+      window.electronAPI.sendAudioLevel(level);
+    }
     animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
   }, []);
 
@@ -134,6 +141,7 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     if (chunksRef.current.length === 0) return;
 
     setVadState('processing');
+    window.electronAPI?.sendVadState?.('processing');
     const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
     chunksRef.current = [];
 
@@ -151,10 +159,78 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     // Return to listening if still active
     if (vadActiveRef.current) {
       setVadState('listening');
+      window.electronAPI?.sendVadState?.('listening');
     }
   }, []);
 
+  // ── VAD Poll Loop (Automatic Voice Activity Detection) ───────────────────
 
+  const startVadLoop = useCallback(() => {
+    if (vadTimerRef.current) clearInterval(vadTimerRef.current);
+
+    vadTimerRef.current = setInterval(() => {
+      if (!analyserRef.current || !vadActiveRef.current) return;
+
+      const dataArray = new Uint8Array(analyserRef.current.fftSize);
+      analyserRef.current.getByteTimeDomainData(dataArray);
+      let sum = 0;
+      for (let i = 0; i < dataArray.length; i++) {
+        const v = (dataArray[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / dataArray.length);
+      const isSpeechNow = rms > SPEECH_THRESHOLD;
+      const now = Date.now();
+
+      if (isSpeechNow) {
+        if (!speakingRef.current) {
+          console.log(`[VAD] 🗣️ Voice detected (RMS: ${rms.toFixed(4)} > ${SPEECH_THRESHOLD}). Starting segment recording...`);
+          speakingRef.current = true;
+          speechStartRef.current = now;
+          silenceStartRef.current = 0;
+
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'inactive') {
+            chunksRef.current = [];
+            mediaRecorderRef.current.start(100);
+            setVadState('speaking');
+            window.electronAPI?.sendVadState?.('speaking');
+          }
+        }
+        silenceStartRef.current = 0;
+      } else {
+        if (speakingRef.current) {
+          if (silenceStartRef.current === 0) {
+            silenceStartRef.current = now;
+          }
+
+          const silenceDuration = now - silenceStartRef.current;
+
+          if (silenceDuration >= SILENCE_DURATION_MS) {
+            const speechDuration = now - speechStartRef.current;
+            console.log(`[VAD] 🤫 End of speech detected (${speechDuration}ms). Transcribing question...`);
+            speakingRef.current = false;
+            silenceStartRef.current = 0;
+
+            if (
+              mediaRecorderRef.current &&
+              mediaRecorderRef.current.state === 'recording'
+            ) {
+              mediaRecorderRef.current.stop();
+
+              if (speechDuration >= MIN_SPEECH_DURATION_MS) {
+                setTimeout(() => processSegment(), 150);
+              } else {
+                console.log('[VAD] Audio snippet too short, discarding noise.');
+                chunksRef.current = [];
+                setVadState('listening');
+                window.electronAPI?.sendVadState?.('listening');
+              }
+            }
+          }
+        }
+      }
+    }, VAD_POLL_MS);
+  }, [processSegment]);
 
   // ── Start Listening ────────────────────────────────────────────────────
 
@@ -210,14 +286,19 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
 
       vadActiveRef.current = true;
       speakingRef.current = false;
+      silenceStartRef.current = 0;
       chunksRef.current = [];
 
       setVadState('listening');
+      window.electronAPI?.sendVadState?.('listening');
+
+      // Start automatic voice activity detection loop
+      startVadLoop();
 
       // Start visual level animation
       updateAudioLevel();
 
-      console.log('[VAD] Listening started. Press Space to toggle recording...');
+      console.log('[VAD] 🎧 Automatic Voice Activity Detection active. Listening for speech...');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to access microphone';
       if (message.includes('Permission denied') || message.includes('NotAllowedError')) {
@@ -229,13 +310,18 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
       }
       console.error('[VAD] Start failed:', err);
     }
-  }, [selectedDevice, updateAudioLevel]);
+  }, [selectedDevice, startVadLoop, updateAudioLevel]);
 
   // ── Stop Listening ─────────────────────────────────────────────────────
 
   const stopListening = useCallback(() => {
     vadActiveRef.current = false;
     speakingRef.current = false;
+
+    if (vadTimerRef.current) {
+      clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       console.log('[VAD] Remote client detected. Instructing laptop host to stop recording...');
@@ -271,10 +357,28 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     chunksRef.current = [];
 
     setVadState('idle');
+    window.electronAPI?.sendVadState?.('idle');
     setAudioLevel(0);
     setDuration(0);
 
     console.log('[VAD] Listening stopped.');
+  }, []);
+
+  // Remote mode: mirror host audio level and vad state
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const unsubLevel = window.electronAPI?.onAudioLevel?.((lvl) => setAudioLevel(lvl));
+      const unsubVad = (window.electronAPI as any)?.onVadState?.((d: any) => {
+        if (d?.state) {
+          setVadState(d.state);
+          vadActiveRef.current = d.state !== 'idle';
+        }
+      });
+      return () => {
+        unsubLevel?.();
+        unsubVad?.();
+      };
+    }
   }, []);
 
   const selectDevice = useCallback((deviceId: string) => {
