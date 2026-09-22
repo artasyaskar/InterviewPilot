@@ -79,12 +79,34 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   useEffect(() => {
     const enumerate = async () => {
       try {
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          console.log('[VAD] navigator.mediaDevices not available on this origin (remote web/mobile mode). Using Laptop Host Mic.');
+          setDevices([
+            {
+              deviceId: 'default',
+              label: '💻 Laptop Host Microphone',
+              kind: 'audioinput',
+              groupId: 'default',
+              toJSON: () => ({}),
+            },
+          ]);
+          return;
+        }
         const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         tempStream.getTracks().forEach((t) => t.stop());
         const allDevices = await navigator.mediaDevices.enumerateDevices();
         setDevices(allDevices.filter((d) => d.kind === 'audioinput'));
       } catch (err) {
         console.warn('[VAD] Could not enumerate audio devices:', err);
+        setDevices([
+          {
+            deviceId: 'default',
+            label: 'Default Microphone',
+            kind: 'audioinput',
+            groupId: 'default',
+            toJSON: () => ({}),
+          },
+        ]);
       }
     };
     enumerate();
@@ -140,6 +162,15 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     try {
       setError(null);
       const targetDevice = selectedDevice;
+
+      // Check if navigator.mediaDevices is supported in this browser context (e.g. mobile HTTP)
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        console.log('[VAD] Remote client detected. Instructing laptop host to start recording...');
+        await window.electronAPI.startAudio(targetDevice);
+        vadActiveRef.current = true;
+        setVadState('listening');
+        return;
+      }
 
       // Get microphone stream
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -206,6 +237,15 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
     vadActiveRef.current = false;
     speakingRef.current = false;
 
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      console.log('[VAD] Remote client detected. Instructing laptop host to stop recording...');
+      window.electronAPI.stopAudio();
+      setVadState('idle');
+      setAudioLevel(0);
+      setDuration(0);
+      return;
+    }
+
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     }
@@ -255,6 +295,15 @@ export function useAudio(onSegmentReady?: (text: string) => void): UseAudioRetur
   }, []);
 
   const forceTranscribe = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (vadActiveRef.current) {
+        stopListening();
+      } else {
+        startListening();
+      }
+      return;
+    }
+
     if (!vadActiveRef.current) return;
     
     if (speakingRef.current) {

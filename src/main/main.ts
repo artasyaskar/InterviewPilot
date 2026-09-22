@@ -84,6 +84,14 @@ function registerIpcHandlers(): void {
     }
   });
 
+  ipcMain.on(IPC_CHANNELS.AUDIO_LEVEL, (_event, level: number) => {
+    mobileServer.broadcast({ type: 'audio_level', payload: level });
+  });
+
+  ipcMain.on('audio:vad_state', (_event, state: string) => {
+    mobileServer.broadcast({ type: 'vad_state', payload: { state } });
+  });
+
   ipcMain.handle(IPC_CHANNELS.AUDIO_CHUNK, async (_event, chunk: ArrayBuffer) => {
     try {
       const buffer = Buffer.from(chunk);
@@ -591,11 +599,33 @@ app.whenReady().then(async () => {
     return resp;
   };
 
+  // Remote Audio Controls from Mobile Client
+  mobileServer.onStartAudio = (deviceId) => {
+    console.log(`[MobileServer] Remote command: Start Audio (${deviceId || 'default'})`);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('remote:audio:start', deviceId);
+    }
+  };
+
+  mobileServer.onStopAudio = () => {
+    console.log('[MobileServer] Remote command: Stop Audio');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('remote:audio:stop');
+    }
+  };
+
+  mobileServer.onToggleAudio = () => {
+    console.log('[MobileServer] Remote command: Toggle Audio');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('remote:audio:toggle');
+    }
+  };
+
   // Start Mobile Companion Server on port 3000
   await mobileServer.start(3000);
 
   const activeProvider = settings.aiProvider === 'groq' && settings.groqApiKey
-    ? `Groq (${settings.groqModel || 'llama-3.1-8b-instant'})`
+    ? `Groq (${settings.groqModel || 'openai/gpt-oss-120b'})`
     : 'Ollama (local)';
   console.log(`[InterviewPilot] Active AI Provider: ${activeProvider}`);
 
@@ -612,7 +642,7 @@ app.whenReady().then(async () => {
   const isHeadless = process.argv.includes('--headless') || process.argv.includes('--stealth');
 
   // Create main window (in stealth mode, keep it running invisibly for mic & background processing)
-  mainWindow = createMainWindow();
+  mainWindow = createMainWindow(isHeadless);
 
   if (isHeadless) {
     mainWindow.hide();

@@ -11,7 +11,7 @@
 import { app, BrowserWindow, screen } from 'electron';
 import path from 'path';
 
-export function createMainWindow(): BrowserWindow {
+export function createMainWindow(isHeadless = false): BrowserWindow {
   const { width: screenWidth, height: screenHeight } =
     screen.getPrimaryDisplay().workAreaSize;
 
@@ -38,6 +38,7 @@ export function createMainWindow(): BrowserWindow {
 
     // Avoid white flash: show only when content is ready
     show: false,
+    skipTaskbar: isHeadless,
     titleBarStyle: 'default',
     autoHideMenuBar: true,
   });
@@ -66,8 +67,10 @@ export function createMainWindow(): BrowserWindow {
 
   // Show window after renderer paints first frame
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    mainWindow.focus();
+    if (!isHeadless) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 
   // Load content — Vite dev server in dev, built files in production
@@ -75,7 +78,9 @@ export function createMainWindow(): BrowserWindow {
 
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
-    mainWindow.webContents.openDevTools({ mode: 'detach' });
+    if (!isHeadless) {
+      mainWindow.webContents.openDevTools({ mode: 'detach' });
+    }
   } else {
     mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
   }

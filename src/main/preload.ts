@@ -52,6 +52,24 @@ const electronAPI: ElectronAPI = {
   sendAudioChunk: (chunk: ArrayBuffer) =>
     ipcRenderer.invoke(IPC_CHANNELS.AUDIO_CHUNK, chunk),
 
+  sendAudioLevel: (level: number) => ipcRenderer.send(IPC_CHANNELS.AUDIO_LEVEL, level),
+  sendVadState: (state: string) => ipcRenderer.send('audio:vad_state', state),
+  onRemoteStartAudio: (callback: (deviceId?: string) => void) => {
+    const handler = (_event: any, devId?: string) => callback(devId);
+    ipcRenderer.on('remote:audio:start', handler);
+    return () => { ipcRenderer.removeListener('remote:audio:start', handler); };
+  },
+  onRemoteStopAudio: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('remote:audio:stop', handler);
+    return () => { ipcRenderer.removeListener('remote:audio:stop', handler); };
+  },
+  onRemoteToggleAudio: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('remote:audio:toggle', handler);
+    return () => { ipcRenderer.removeListener('remote:audio:toggle', handler); };
+  },
+
   onAudioLevel: createListener<number>(IPC_CHANNELS.AUDIO_LEVEL),
 
   // --- Transcription ---

@@ -242,12 +242,12 @@ export interface MobileServerStatus {
 }
 
 export interface MobileClientMessage {
-  type: 'snap_solve' | 'ask_question' | 'set_language' | 'toggle_audio' | 'ping';
+  type: 'snap_solve' | 'ask_question' | 'set_language' | 'toggle_audio' | 'start_audio' | 'stop_audio' | 'ping';
   payload?: any;
 }
 
 export interface MobileServerMessage {
-  type: 'transcript_update' | 'coach_stream' | 'coach_done' | 'coding_stream' | 'coding_done' | 'coding_status' | 'status_update' | 'error';
+  type: 'transcript_update' | 'coach_stream' | 'coach_done' | 'coding_stream' | 'coding_done' | 'coding_status' | 'status_update' | 'error' | 'audio_level' | 'vad_state';
   payload: any;
 }
 
@@ -312,6 +312,12 @@ export interface ElectronAPI {
   startAudio: (deviceId?: string) => Promise<{ success: boolean; error?: string }>;
   stopAudio: () => Promise<{ success: boolean }>;
   sendAudioChunk: (chunk: ArrayBuffer) => Promise<TranscriptionResult | null>;
+  sendAudioLevel?: (level: number) => void;
+  sendVadState?: (state: string) => void;
+  onRemoteStartAudio?: (callback: (deviceId?: string) => void) => () => void;
+  onRemoteStopAudio?: (callback: () => void) => () => void;
+  onRemoteToggleAudio?: (callback: () => void) => () => void;
+  onVadState?: (callback: (data: { state: string }) => void) => () => void;
   onAudioLevel: (callback: (level: number) => void) => () => void;
 
   // Transcription

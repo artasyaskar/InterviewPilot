@@ -87,8 +87,18 @@ export function setupWebBridge(): void {
 
   const webElectronAPI: ElectronAPI = {
     // --- Audio ---
-    startAudio: async () => ({ success: true }),
-    stopAudio: async () => ({ success: true }),
+    startAudio: async (deviceId?: string) => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'start_audio', deviceId }));
+      }
+      return { success: true };
+    },
+    stopAudio: async () => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'stop_audio' }));
+      }
+      return { success: true };
+    },
     sendAudioChunk: async (chunk: ArrayBuffer) => {
       try {
         const res = await fetch(`${origin}/api/audio-chunk`, {
@@ -102,6 +112,7 @@ export function setupWebBridge(): void {
       }
     },
     onAudioLevel: (cb) => addListener('audio_level', cb),
+    onVadState: (cb: any) => addListener('vad_state', cb),
 
     // --- Transcription ---
     onTranscriptionUpdate: (cb) => addListener('transcript_update', cb),

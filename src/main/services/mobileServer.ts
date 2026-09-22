@@ -24,6 +24,8 @@ export class MobileServer {
   public onSnapSolve?: (language: string) => Promise<CodingSolution | void>;
   public onAskQuestion?: (question: string, context?: string, chatHistory?: any[]) => Promise<any>;
   public onToggleAudio?: () => void;
+  public onStartAudio?: (deviceId?: string) => void;
+  public onStopAudio?: () => void;
   public getSettingsHandler?: () => Promise<any>;
   public saveSettingsHandler?: (settings: any) => Promise<any>;
   public getProfileHandler?: () => Promise<any>;
@@ -179,6 +181,18 @@ export class MobileServer {
       case 'ask_question':
         if (this.onAskQuestion && data.question) {
           await this.onAskQuestion(data.question, data.context, data.chatHistory);
+        }
+        break;
+
+      case 'start_audio':
+        if (this.onStartAudio) {
+          this.onStartAudio(data.deviceId);
+        }
+        break;
+
+      case 'stop_audio':
+        if (this.onStopAudio) {
+          this.onStopAudio();
         }
         break;
 

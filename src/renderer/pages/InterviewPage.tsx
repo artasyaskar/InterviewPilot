@@ -96,6 +96,47 @@ export default function InterviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Listen for remote audio control from mobile client
+  useEffect(() => {
+    if (window.electronAPI.onRemoteStartAudio) {
+      const unsub = window.electronAPI.onRemoteStartAudio(() => {
+        console.log('[InterviewPage] Remote start audio command received from mobile');
+        if (!audio.isListening) {
+          audio.startListening();
+        }
+      });
+      return () => unsub();
+    }
+  }, [audio]);
+
+  useEffect(() => {
+    if (window.electronAPI.onRemoteStopAudio) {
+      const unsub = window.electronAPI.onRemoteStopAudio(() => {
+        console.log('[InterviewPage] Remote stop audio command received from mobile');
+        if (audio.isListening) {
+          audio.stopListening();
+        }
+      });
+      return () => unsub();
+    }
+  }, [audio]);
+
+  useEffect(() => {
+    if (window.electronAPI.onRemoteToggleAudio) {
+      const unsub = window.electronAPI.onRemoteToggleAudio(() => {
+        console.log('[InterviewPage] Remote toggle audio command received from mobile');
+        audio.forceTranscribe();
+      });
+      return () => unsub();
+    }
+  }, [audio]);
+
+  useEffect(() => {
+    if (window.electronAPI.sendVadState) {
+      window.electronAPI.sendVadState(audio.vadState);
+    }
+  }, [audio.vadState]);
+
   // Listen for live streaming code chunks
   useEffect(() => {
     if (window.electronAPI.onCodingStream) {
