@@ -97,7 +97,7 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
       console.log(`[CodeSolver] Querying Groq model (${this.textModel}) with problem context...`);
 
       // 2. Call Groq with text model
-      let activeModel = this.textModel || 'llama-3.1-8b-instant';
+      let activeModel = this.textModel || 'openai/gpt-oss-120b';
       let response = await fetch(GROQ_API_URL, {
         method: 'POST',
         headers: {
@@ -118,27 +118,25 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
         }),
       });
 
-      // Fallback model check if 404/decommissioned
-      if (!response.ok && response.status === 400) {
-        const errorJson = (await response.json().catch(() => ({}))) as any;
-        if (errorJson.error?.code === 'model_decommissioned' || errorJson.error?.message?.includes('decommissioned')) {
-          console.warn(`[CodeSolver] Model ${activeModel} decommissioned. Falling back to openai/gpt-oss-120b...`);
-          activeModel = 'openai/gpt-oss-120b';
-          response = await fetch(GROQ_API_URL, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${this.groqApiKey}`,
-            },
-            body: JSON.stringify({
-              model: activeModel,
-              messages: [{ role: 'user', content: promptText }],
-              temperature: 0.2,
-              max_tokens: 1500,
-              stream: !!onChunk,
-            }),
-          });
-        }
+      // Fallback model check if 400/404/decommissioned/429
+      if (!response.ok && (response.status === 400 || response.status === 404 || response.status === 429)) {
+        const fallbackModel = activeModel === 'openai/gpt-oss-120b' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b';
+        console.warn(`[CodeSolver] Primary model (${activeModel}) failed with ${response.status}. Retrying with fast failover ${fallbackModel}...`);
+        activeModel = fallbackModel;
+        response = await fetch(GROQ_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.groqApiKey}`,
+          },
+          body: JSON.stringify({
+            model: activeModel,
+            messages: [{ role: 'user', content: promptText }],
+            temperature: 0.2,
+            max_tokens: 1500,
+            stream: !!onChunk,
+          }),
+        });
       }
 
       if (!response.ok) {
