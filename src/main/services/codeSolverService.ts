@@ -17,7 +17,7 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 export class CodeSolverService {
   private groqApiKey = '';
-  private textModel = 'llama-3.1-8b-instant';
+  private textModel = 'openai/gpt-oss-120b';
 
   configure(settings: Partial<Settings>): void {
     if (settings.groqApiKey) this.groqApiKey = settings.groqApiKey;

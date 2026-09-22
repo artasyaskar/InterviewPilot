@@ -23,7 +23,8 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 export class GroqService {
   private apiKey = '';
-  private model = 'llama-3.1-8b-instant';
+  private model = 'openai/gpt-oss-120b';
+  private fallbackModel = 'openai/gpt-oss-20b';
 
   // ──────────────────────────────────────────────────────────────
   // SYSTEM PROMPT — Dual-Mode Interview Coach
@@ -253,7 +254,21 @@ UNIVERSAL RULES (apply in both modes):
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`Groq API error (${response.status}): ${errorText}`);
+      console.warn(`[Groq] Request failed with ${this.model} (${response.status}): ${errorText}. Retrying with fallback model (${this.fallbackModel})...`);
+      requestBody.model = this.fallbackModel;
+      response = await fetch(GROQ_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const fallbackErrorText = await response.text();
+        throw new Error(`Groq API error (${response.status}): ${fallbackErrorText}`);
+      }
     }
 
     if (onChunk && response.body) {
