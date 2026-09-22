@@ -139,6 +139,7 @@ export function setupWebBridge(): void {
     },
 
     onOllamaStream: (cb) => addListener('coach_stream', cb),
+    onOllamaDone: (cb: any) => addListener('coach_done', cb),
 
     // --- Live Screen Coding Solver ---
     solveCodingScreen: async (language = 'python', customPrompt?: string): Promise<CodingSolution> => {

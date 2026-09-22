@@ -8,7 +8,7 @@
  * - User-friendly error messages for common issues
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import type { OllamaHealthStatus, GenerationMetrics } from '../../shared/types';
 
 interface UseOllamaReturn {
@@ -29,6 +29,43 @@ export function useOllama(): UseOllamaReturn {
     null
   );
   const [metrics, setMetrics] = useState<GenerationMetrics | null>(null);
+
+  // Listen for broadcasted coach stream from host (for mobile companion or background sync)
+  useEffect(() => {
+    if (window.electronAPI.onOllamaStream) {
+      const unsub = window.electronAPI.onOllamaStream((chunk: string) => {
+        setIsGenerating(true);
+        setError(null);
+        setSuggestion((prev) => {
+          let updated = prev + chunk;
+          const thinkMatch = updated.match(/<think>([\s\S]*?)(<\/think>|$)/);
+          if (thinkMatch) {
+            updated = updated.replace(thinkMatch[0], '').trimStart();
+          }
+          return updated;
+        });
+      });
+      return () => unsub();
+    }
+  }, []);
+
+  // Listen for broadcasted coach completion from host
+  useEffect(() => {
+    if ((window.electronAPI as any).onOllamaDone) {
+      const unsub = (window.electronAPI as any).onOllamaDone((fullText: string) => {
+        setIsGenerating(false);
+        if (fullText) {
+          let cleanText = fullText;
+          const thinkMatch = cleanText.match(/<think>([\s\S]*?)(<\/think>|$)/);
+          if (thinkMatch) {
+            cleanText = cleanText.replace(thinkMatch[0], '').trimStart();
+          }
+          setSuggestion(cleanText);
+        }
+      });
+      return () => unsub();
+    }
+  }, []);
 
   /** Check Ollama server connectivity and available models */
   const checkHealth = useCallback(async (): Promise<OllamaHealthStatus> => {

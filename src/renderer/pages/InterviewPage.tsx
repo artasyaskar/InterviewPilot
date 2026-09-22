@@ -33,19 +33,22 @@ export default function InterviewPage() {
   const [showCodingModal, setShowCodingModal] = useState(false);
   const [streamingCode, setStreamingCode] = useState('');
 
-  // Clear the question input box and save Q&A to history when AI finishes generating
+  // Sync latest transcribed question to input bar
   useEffect(() => {
-    if (!ollama.isGenerating) {
-      setCurrentQuestion('');
-      
-      if (ollama.suggestion && activeQuestion) {
-        setChatHistory((prev) => [
-          ...prev,
-          { role: 'user', content: activeQuestion },
-          { role: 'assistant', content: ollama.suggestion },
-        ]);
-        setActiveQuestion('');
-      }
+    if (transcription.currentText) {
+      setCurrentQuestion(transcription.currentText);
+      setActiveQuestion(transcription.currentText);
+    }
+  }, [transcription.currentText]);
+
+  // Save Q&A to history when AI finishes generating
+  useEffect(() => {
+    if (!ollama.isGenerating && ollama.suggestion && activeQuestion) {
+      setChatHistory((prev) => [
+        ...prev,
+        { role: 'user', content: activeQuestion },
+        { role: 'assistant', content: ollama.suggestion },
+      ]);
     }
   }, [ollama.isGenerating, ollama.suggestion, activeQuestion]);
 

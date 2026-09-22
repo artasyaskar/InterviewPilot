@@ -32,28 +32,35 @@ export function useTranscription(): UseTranscriptionReturn {
   useEffect(() => {
     // Subscribe to transcription updates from the main process (legacy chunked flow)
     const unsubUpdate = window.electronAPI.onTranscriptionUpdate(
-      (result: TranscriptionResult) => {
+      (result: any) => {
         setIsProcessing(false);
         setError(null);
 
-        if (result.text.trim()) {
-          setCurrentText(result.text);
+        const text = (result?.text || (typeof result === 'string' ? result : '')).trim();
+        if (text) {
+          setCurrentText(text);
 
+          const segments = Array.isArray(result?.segments) ? result.segments : [];
           const avgConfidence =
-            result.segments.length > 0
-              ? result.segments.reduce((sum, s) => sum + s.confidence, 0) /
-                result.segments.length
+            segments.length > 0
+              ? segments.reduce((sum: number, s: any) => sum + (s.confidence || 0), 0) / segments.length
               : undefined;
 
           const entry: TranscriptEntry = {
-            id: `entry_${Date.now()}_${entryCountRef.current++}`,
-            type: 'question', // Voice = recruiter's question
-            text: result.text.trim(),
-            timestamp: new Date().toISOString(),
+            id: result?.id || `entry_${Date.now()}_${entryCountRef.current++}`,
+            type: result?.type || 'question', // Voice = recruiter's question
+            text: text,
+            timestamp: result?.timestamp || new Date().toISOString(),
             confidence: avgConfidence,
           };
 
-          setTranscript((prev) => [...prev, entry]);
+          setTranscript((prev) => {
+            // Avoid duplicate identical consecutive entries
+            if (prev.length > 0 && prev[prev.length - 1].text === text) {
+              return prev;
+            }
+            return [...prev, entry];
+          });
         }
       }
     );
