@@ -88,7 +88,17 @@ const electronAPI: ElectronAPI = {
   checkOllamaHealth: () =>
     ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_HEALTH),
 
+  onOllamaStart: (callback: (data: any) => void) => {
+    const handler = (_event: any, data: any) => callback(data);
+    ipcRenderer.on('ollama:start', handler);
+    return () => { ipcRenderer.removeListener('ollama:start', handler); };
+  },
   onOllamaStream: createListener<string>(IPC_CHANNELS.OLLAMA_STREAM),
+  onOllamaDone: (callback: (data: string) => void) => {
+    const handler = (_event: any, data: string) => callback(data);
+    ipcRenderer.on('ollama:done', handler);
+    return () => { ipcRenderer.removeListener('ollama:done', handler); };
+  },
 
   // --- Profile ---
   getProfile: () =>

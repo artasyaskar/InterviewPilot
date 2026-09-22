@@ -155,6 +155,16 @@ function registerIpcHandlers(): void {
       const prunedHistory = chatHistory ? chatHistory.slice(-4) : [];
       console.log(`[AI] Using provider: ${provider} (chatHistory length: ${chatHistory?.length || 0}, pruned to: ${prunedHistory.length})`);
       const generationStartTime = Date.now();
+
+      // Notify UI that generation has started for this prompt
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('ollama:start', prompt);
+      }
+      mobileServer.broadcast({
+        type: 'coach_start',
+        payload: { prompt },
+      });
+
       const response = await service.generateResponse(prompt, contextString, profile, (chunk) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC_CHANNELS.OLLAMA_STREAM, chunk);
@@ -165,6 +175,9 @@ function registerIpcHandlers(): void {
         });
       }, settings.answerMode, prunedHistory);
 
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('ollama:done', response.response);
+      }
       mobileServer.broadcast({
         type: 'coach_done',
         payload: response.response,
@@ -590,6 +603,11 @@ app.whenReady().then(async () => {
     const intent = contextBuilder.detectIntent(prompt, currentProfile);
     const { contextString } = contextBuilder.buildContext(prompt, intent, currentProfile, matches);
 
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ollama:start', prompt);
+    }
+    mobileServer.broadcast({ type: 'coach_start', payload: { prompt } });
+
     const prunedHistory = chatHistory ? chatHistory.slice(-4) : [];
     const resp = await service.generateResponse(prompt, context || contextString, currentProfile, (chunk) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -598,6 +616,9 @@ app.whenReady().then(async () => {
       mobileServer.broadcast({ type: 'coach_stream', payload: chunk });
     }, currentSettings.answerMode, prunedHistory);
 
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ollama:done', resp.response);
+    }
     mobileServer.broadcast({ type: 'coach_done', payload: resp.response });
     return resp;
   };

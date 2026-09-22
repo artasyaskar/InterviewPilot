@@ -247,7 +247,7 @@ export interface MobileClientMessage {
 }
 
 export interface MobileServerMessage {
-  type: 'transcript_update' | 'coach_stream' | 'coach_done' | 'coding_stream' | 'coding_done' | 'coding_status' | 'status_update' | 'error' | 'audio_level' | 'vad_state';
+  type: 'transcript_update' | 'coach_start' | 'coach_stream' | 'coach_done' | 'coding_stream' | 'coding_done' | 'coding_status' | 'status_update' | 'error' | 'audio_level' | 'vad_state';
   payload: any;
 }
 
@@ -327,7 +327,9 @@ export interface ElectronAPI {
   // Ollama
   generateResponse: (prompt: string, context?: string, chatHistory?: any[]) => Promise<OllamaResponse>;
   checkOllamaHealth: () => Promise<OllamaHealthStatus>;
+  onOllamaStart?: (callback: (data: any) => void) => () => void;
   onOllamaStream: (callback: (chunk: string) => void) => () => void;
+  onOllamaDone?: (callback: (response: string) => void) => () => void;
 
   // Live Coding & Screen Analysis
   solveCodingScreen: (language?: string, customPrompt?: string) => Promise<CodingSolution>;

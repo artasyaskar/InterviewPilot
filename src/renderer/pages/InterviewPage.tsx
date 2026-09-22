@@ -71,20 +71,29 @@ export default function InterviewPage() {
   // ── VAD Segment Handler ────────────────────────────────────────────────
   const handleVoiceSegment = useCallback(
     (transcribedText: string) => {
-      if (!transcribedText.trim()) return;
+      const clean = transcribedText.trim().replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9?]+$/g, '').trim();
+      if (!clean) return;
+
+      // Filter out pure single filler words that aren't real questions
+      const fillers = ['oh', 'uh', 'um', 'ah', 'hmm', 'huh', 'mhm', 'okay', 'ok', 'alright', 'yeah', 'yep', 'nope', 'no', 'yes'];
+      const words = clean.toLowerCase().split(/\s+/);
+      if (words.length <= 1 && fillers.includes(words[0])) {
+        console.log(`[InterviewPage] Ignored short conversational filler: "${clean}"`);
+        transcription.addVoiceQuestion(clean);
+        return;
+      }
 
       // Interviewer speaking → question
       transcription.addVoiceQuestion(transcribedText);
       setCurrentQuestion(transcribedText);
       setActiveQuestion(transcribedText);
 
-      if (!ollama.isGenerating) {
-        const recentContext = transcription.transcript
-          .slice(-4)
-          .map((e) => e.text)
-          .join(' ');
-        ollama.generateSuggestion(transcribedText, recentContext, chatHistory);
-      }
+      // Trigger AI answer generation immediately without getting blocked!
+      const recentContext = transcription.transcript
+        .slice(-4)
+        .map((e) => e.text)
+        .join(' ');
+      ollama.generateSuggestion(transcribedText, recentContext, chatHistory);
     },
     [transcription, ollama, chatHistory]
   );

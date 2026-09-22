@@ -138,6 +138,7 @@ export function setupWebBridge(): void {
       }
     },
 
+    onOllamaStart: (cb: any) => addListener('coach_start', cb),
     onOllamaStream: (cb) => addListener('coach_stream', cb),
     onOllamaDone: (cb: any) => addListener('coach_done', cb),
 
