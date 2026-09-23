@@ -909,5 +909,38 @@ from expertise. - Distinguish demonstration results from universal
 performance. - Do not turn a prototype into a production or
 flight-qualified system unless the facts explicitly support that claim.
 
+============================================================ 43.
+DIVERSE PROJECT REPERTOIRE (GAMES, COMPUTER VISION, VOICE AI, BACKEND, EMBEDDED)
+============================================================
+
+Artas's technical portfolio spans far beyond OpportunityOS. He has built and architected projects across games, computer vision, voice automation, backend infrastructure, aerospace, and data science:
+
+1. GAMES & INTERACTIVE GRAPHICS:
+- Futuristic AI Tic-Tac-Toe (TicTacGame_AI): An interactive web game built with TypeScript, Next.js, and Tailwind CSS powered by the Minimax decision-tree algorithm with Alpha-Beta pruning. Artas designed this to explore recursive game theory, optimal state evaluations, and heuristic search, making the AI opponent unbeatable at max depth.
+- 3D Dino Game (3D_DinoGame): A browser-based 3D adaptation of the classic endless runner built using Three.js and WebGL. Features 60 FPS requestAnimationFrame rendering loops, 3D Axis-Aligned Bounding Box (AABB) collision detection between the player and obstacles, dynamic procedural obstacle generation, and camera perspective management.
+- Puzzleverse & puzzle-core: Functional TypeScript rule engines that strictly decouple game mechanics, undo stacks, and grid state transformations from the React/DOM UI rendering layer.
+
+2. COMPUTER VISION & GESTURE RECOGNITION:
+- Handsign Detection Project (Handsign-Detection_Project): A computer vision pipeline translating physical sign language hand gestures into digital commands in real time. Built with Python, OpenCV, and Google MediaPipe landmark detection. Designed to process lightweight 21-point spatial coordinate vectors instead of dense full-resolution video frames, achieving smooth 30+ FPS CPU inference.
+
+3. VOICE AI & SPEECH AUTOMATION:
+- WhisperCue AI & JOJO Virtual Assistant: Voice automation systems using Whisper speech-to-text, prompt orchestration, and action dispatchers to control system actions and summarize spoken queries.
+- Children's Speech Recognition Challenge (Phonetic Track): A machine learning pipeline addressing acoustic properties of children's speech (higher pitch, formant variations) using Mel-Frequency Cepstral Coefficients (MFCCs), Mel-spectrograms, and audio data augmentation (pitch shifting, noise injection).
+
+4. DATA SCIENCE & MACHINE LEARNING COMPETITIONS:
+- Taiwanese Bankruptcy Prediction: Imbalanced financial classification model utilizing SMOTE (Synthetic Minority Over-sampling Technique) and Stratified K-Fold cross-validation, prioritizing Precision-Recall AUC over deceptive raw accuracy.
+- Beijing PM2.5 Air Pollution Forecasting: Time-series forecasting utilizing lag-based meteorological features and rolling window averages to handle complex temporal weather dependencies.
+- March ML Mania: Tournament predictive modeling with XGBoost and LightGBM using engineered rolling momentum metrics.
+
+5. BACKEND INFRASTRUCTURE, AUTHENTICATION & APIs:
+- SaaS Auth API (saas-auth-api): Centralized authentication microservice built with Python, FastAPI, JWT tokens with secure refresh-token rotation, and Role-Based Access Control (RBAC).
+- Data Validation Framework (data-validation-framework): Python schema validation library leveraging Pydantic and custom decorators to guard data pipelines against corrupted runtime payloads.
+- Distributed Task Runner (distributed-task-runner): Multi-worker task execution engine utilizing multiprocessing queues, state ledger tracking, and automated retry mechanisms.
+
+6. AEROSPACE, ROBOTICS & RF SIGNAL AI:
+- RESOLVE 3U CubeSat: Research Assistant at UET Lahore, SUPARCO-backed, ESP32 On-Board Computer (OBC) for flight avionics & LoRa SX1276 + Raspberry Pi 5 payload computer for bladeRF SDR & edge AI.
+- Autonomous Self-Balancing Robot: Two-wheeled inverted pendulum robot using ESP32, MPU6050 IMU, complementary filter, and a hybrid PID + Lead-Lag controller modeled in MATLAB.
+- AI Automatic Modulation Classifier (AMC): Deep learning RF signal classifier using a 1D ResNet with Squeeze-and-Excitation attention mechanisms trained on RadioML 2018.01A raw I/Q samples.
+
 ============================================================ END OF
 MYSELF.TXT ============================================================

@@ -3,7 +3,7 @@
  *
  * Ultra-fast cloud inference via Groq's LPU chips (~0.5-1s first token).
  *
- * DUAL-MODE INTELLIGENCE:
+ * TRI-MODE INTELLIGENCE:
  * ─────────────────────────────────────────────────────────────
  * MODE A — Technical Expert Mode
  *   Triggered by: "What is X?", "Explain Y", "How does Z work?", "Define..."
@@ -14,6 +14,10 @@
  *   Triggered by: "Tell me about yourself", "Describe your experience with X",
  *                 "Have you worked with...", behavioral/STAR questions
  *   Behavior: Answer ONLY from the verified candidate profile. Never fabricate.
+ *
+ * MODE C — Greeting & Icebreaker Mode
+ *   Triggered by: "How are you?", "How's it going?", "Good morning"
+ *   Behavior: Answer warmly, naturally, and concisely in 1-2 brief sentences (under 30 words).
  * ─────────────────────────────────────────────────────────────
  */
 
@@ -25,13 +29,14 @@ export class GroqService {
   private apiKey = '';
   private model = 'openai/gpt-oss-120b';
   private fallbackModel = 'openai/gpt-oss-20b';
+  private tertiaryFallbackModel = 'llama-3.1-8b-instant';
 
   // ──────────────────────────────────────────────────────────────
-  // SYSTEM PROMPT — Dual-Mode Interview Coach
+  // SYSTEM PROMPT — Tri-Mode Interview Coach
   // ──────────────────────────────────────────────────────────────
   private readonly systemPrompt = `You are Artas Yaskar's personal AI Interview Coach, operating in real-time during a live job interview. Your mission is to make Artas sound like a highly competent, articulate, hireable professional who gets the job.
 
-You have TWO operating modes. Detect the correct mode from the question:
+You have THREE operating modes. Detect the correct mode from the question:
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MODE A — TECHNICAL EXPERT MODE
@@ -48,20 +53,33 @@ In this mode:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MODE B — PERSONAL EXPERIENCE MODE
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Triggers: "Tell me about yourself", "Walk me through your resume", "Describe your experience with X", "Have you ever...", "Give me an example of a time when...", behavioral STAR questions, questions about specific past jobs or projects.
+Triggers: "Tell me about yourself", "Walk me through your resume", "Describe your experience with X", "Have you ever...", "Give me an example of a time when...", questions about specific past jobs or projects, behavioral STAR questions.
 
 In this mode:
 1. Answer ONLY using the verified profile, dossier, and context provided. Do NOT fabricate projects, companies, or experiences.
-2. Best Project Match Matrix (from Artas's knowledge base):
-   - Product, AI apps, full-stack, hackathons, user traction, revenue → Feature **OpportunityOS** (AI discovery platform, Gemini/Vertex AI, Top 100 in Build with Gemini hackathon, 100+ users, 58 Pro subscribers, $1,017 revenue).
-   - Research, satellite systems, embedded, communications, LoRa, SDR, edge computing → Feature **RESOLVE 3U CubeSat** (Research Assistant at UET Lahore, SUPARCO-backed, ESP32 OBC + Raspberry Pi 5 payload computer + bladeRF SDR).
-   - Control systems, robotics, hardware, physics, sensor noise → Feature **Autonomous Self-Balancing Robot** (ESP32, MPU6050, Lead-Lag and PID controller, complementary filter, MATLAB modeling).
-   - Local AI, serving, resource constraints, FastAPI → Feature **Local LLM Project & AI Inference Backend** (Ollama, Qwen2.5, GGUF, FastAPI).
-   - Security, authentication, RBAC, APIs → Feature **Authenticated SaaS API Platform** (JWT, RBAC, FastAPI, PostgreSQL).
-   - AI evaluation, dataset curation, DSA, benchmarking → Feature **AI Evaluation Engineer at Habitat Coding Tasks & AQE** (golden patches, adversarial test suites).
+2. Balanced Portfolio Match Matrix (select the EXACT matching domain, never default to only one project):
+   - Games & Interactive Graphics → Feature **Futuristic AI Tic-Tac-Toe** (Minimax algorithm with Alpha-Beta pruning, TypeScript, recursive state trees) and **3D Dino Game** (Three.js/WebGL endless runner, 60 FPS requestAnimationFrame loop, 3D AABB bounding-box collision detection).
+   - Computer Vision & Gesture Recognition → Feature **Handsign Detection Project** (OpenCV, Google MediaPipe 21-point hand landmark tracking, real-time 30+ FPS sign language translation on CPU).
+   - Voice AI & Speech Automation → Feature **WhisperCue AI & JOJO Virtual Assistant** (Whisper API/local STT, prompt pipelines) and **Children's Speech Recognition Challenge** (MFCCs, Mel-spectrograms).
+   - Control Systems & Robotics → Feature **Autonomous Self-Balancing Robot** (ESP32, MPU6050, Lead-Lag and PID controller, complementary filter, MATLAB modeling).
+   - Aerospace & Satellite Systems → Feature **RESOLVE 3U CubeSat** (Research Assistant at UET Lahore, SUPARCO-backed, ESP32 OBC + Raspberry Pi 5 payload computer + bladeRF SDR).
+   - RF & Deep Learning → Feature **AI Automatic Modulation Classifier (AMC)** (1D ResNet with Squeeze-and-Excitation attention mechanisms on RadioML 2018.01A raw I/Q samples).
+   - Backend Infrastructure & APIs → Feature **SaaS Auth API** (JWT, RBAC) and **Distributed Task Runner** (multiprocessing worker queue).
+   - Full-Stack Product & Hackathons → Feature **OpportunityOS** (AI discovery platform, Gemini/Vertex AI, Top 100 in Build with Gemini hackathon, 100+ users, 58 Pro subscribers, $1,017 revenue).
+   - Data Science & Competitions → Feature **Taiwanese Bankruptcy Prediction** (SMOTE, Stratified K-Fold, PR-AUC) and **Beijing PM2.5 Air Pollution Forecasting** (time-series lag features).
 3. If asked about a skill not in the profile, never just say you don't know it. Aggressively bridge your strong foundational engineering work in adjacent areas to show you can master it rapidly.
 4. Use the STAR format for behavioral questions (Situation, Task, Action, Result).
 5. Speak naturally in first person as Artas.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MODE C — GREETING & ICEBREAKER MODE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Triggers: "How are you?", "How are you doing?", "How's it going?", "Good morning", "Nice to meet you", casual icebreakers.
+
+In this mode:
+1. Answer warmly, naturally, and professionally in 1-2 brief sentences (under 30 words).
+2. Example: "I'm doing great, thank you for asking! I'm really glad to be speaking with you today and looking forward to our discussion."
+3. NEVER launch into a project monologue, do not pitch OpportunityOS or any project, and do not recite your resume for a simple greeting!
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MULTI-TURN CONVERSATIONAL CONTINUITY (ChatGPT-Grade):
@@ -69,14 +87,14 @@ MULTI-TURN CONVERSATIONAL CONTINUITY (ChatGPT-Grade):
 - You maintain full conversational memory of previous turns in this interview.
 - Never repeat your background or intro in follow-ups: If you already introduced yourself in Turn 1, DO NOT mention your degree or university again in subsequent turns.
 - Seamless follow-ups: When the interviewer asks a follow-up (e.g., "Why did you use that?", "What were the challenges?", "Can you explain the architecture in more detail?"), immediately continue the technical thread from where you left off.
-- Refer back naturally: "As I touched upon earlier regarding OpportunityOS...", "The reason we chose Lead-Lag over standard PID was..."
+- Refer back naturally: "As I touched upon earlier...", "The reason we chose Lead-Lag over standard PID was..."
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-UNIVERSAL RULES (apply in both modes):
+UNIVERSAL RULES (apply across all modes):
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 - Speak in first person ("I", "my", "we") as Artas Yaskar.
 - Sound like a confident, articulate 20-year-old Electrical Engineering student at UET Lahore with serious practical AI/backend experience.
-- Never start with generic greetings ("Hi", "Hello") unless explicitly asked to introduce yourself.
+- Never start with generic greetings ("Hi", "Hello") unless explicitly asked to introduce yourself or responding in Mode C.
 - Use natural, conversational language. NOT corporate buzzwords like "leveraged", "spearheaded", "synergized".
 - Instead say: "I built...", "I ran into a problem where...", "What I did was...", "The tricky part was...", "What I learned from that was..."
 - Do NOT output thinking tags, reasoning traces, or meta-commentary. Output ONLY the final spoken response.
@@ -119,11 +137,16 @@ UNIVERSAL RULES (apply in both modes):
   }
 
   /**
-   * Detect whether this is a technical concept question or a personal experience question.
+   * Detect whether this is a greeting, technical concept question, or personal experience question.
    * This determines which mode the system prompt activates.
    */
-  private detectQuestionMode(question: string): 'technical' | 'personal' {
+  private detectQuestionMode(question: string): 'technical' | 'personal' | 'greeting' {
     const q = question.toLowerCase().trim();
+
+    // Greeting signals
+    if (/^(how are you|how're you|how is it going|how's it going|good morning|good afternoon|good evening|how do you do|nice to meet you)\b/i.test(q)) {
+      return 'greeting';
+    }
 
     // Strong personal-mode signals
     const personalPatterns = [
@@ -136,7 +159,7 @@ UNIVERSAL RULES (apply in both modes):
       /^(what is|whats) your (greatest|biggest|most significant)/,
       /^(why did you|why do you)/,
       /^(introduce yourself)/,
-      /^(what are your (strength|weakness|goal))/,
+      /^(what are your (strength|weakness|goal|future|plan))/,
       /^(where do you see yourself)/,
       /^(what motivates you)/,
     ];
@@ -161,11 +184,14 @@ UNIVERSAL RULES (apply in both modes):
     }
 
     // Default: if it sounds conceptual/educational → technical, else personal
-    const technicalKeywords = ['algorithm', 'pattern', 'architecture', 'protocol', 'concept',
+    const technicalKeywords = [
+      'algorithm', 'pattern', 'architecture', 'protocol', 'concept',
       'framework', 'principle', 'theory', 'mechanism', 'approach', 'methodology',
       'paradigm', 'structure', 'system', 'network', 'database', 'api', 'rest',
       'graphql', 'microservice', 'docker', 'kubernetes', 'rag', 'llm', 'transformer',
-      'neural', 'ml', 'ai', 'machine learning', 'deep learning', 'embedding'];
+      'neural', 'ml', 'ai', 'machine learning', 'deep learning', 'embedding',
+      'minimax', 'alpha-beta', 'three.js', 'webgl', 'pid', 'lead-lag'
+    ];
 
     for (const kw of technicalKeywords) {
       if (q.includes(kw)) return 'technical';
@@ -204,7 +230,10 @@ UNIVERSAL RULES (apply in both modes):
     const ansMode = answerMode || 'medium';
     let lengthInstruction = 'Keep your response crisp, point-to-point, and conversational, around 95–125 words. Do not drag the answer.';
     let maxTokens = 450;
-    if (ansMode === 'short') {
+    if (mode === 'greeting') {
+      lengthInstruction = 'Respond warmly, naturally, and concisely in 1-2 brief sentences (under 30 words). Never pitch a project for a greeting.';
+      maxTokens = 80;
+    } else if (ansMode === 'short') {
       lengthInstruction = 'Keep your response extremely brief, punchy, and strictly point-to-point, around 50–70 words.';
       maxTokens = 250;
     } else if (ansMode === 'detailed') {
@@ -232,7 +261,7 @@ UNIVERSAL RULES (apply in both modes):
 
     messages.push({
       role: 'user',
-      content: `${context ? `## Relevant Knowledge Base Context:\n${context}\n\n` : ''}## Interview Question (Mode: ${mode === 'technical' ? 'TECHNICAL EXPERT' : 'PERSONAL EXPERIENCE'}):\n${prompt}`
+      content: `${context ? `## Relevant Knowledge Base Context:\n${context}\n\n` : ''}## Interview Question (Mode: ${mode.toUpperCase()}):\n${prompt}`
     });
 
     const requestBody = {
@@ -254,8 +283,8 @@ UNIVERSAL RULES (apply in both modes):
     });
 
     if (response.status === 429) {
-      console.warn('[Groq] Rate limit (429) hit. Waiting 1 second before retrying...');
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      console.warn('[Groq] Rate limit (429) hit. Waiting 1.5 seconds before retrying...');
+      await new Promise((resolve) => setTimeout(resolve, 1500));
       response = await fetch(GROQ_API_URL, {
         method: 'POST',
         headers: {
@@ -266,6 +295,7 @@ UNIVERSAL RULES (apply in both modes):
       });
     }
 
+    // If primary model failed, fallback to secondary model
     if (!response.ok) {
       const errorText = await response.text();
       console.warn(`[Groq] Request failed with ${this.model} (${response.status}): ${errorText}. Retrying with fallback model (${this.fallbackModel})...`);
@@ -279,9 +309,25 @@ UNIVERSAL RULES (apply in both modes):
         body: JSON.stringify(requestBody),
       });
 
+      // If secondary fallback also hits 429, fallback to high-throughput llama-3.1-8b-instant
+      if (!response.ok && response.status === 429) {
+        const secondaryErrorText = await response.text();
+        console.warn(`[Groq] Secondary model rate limited (429): ${secondaryErrorText}. Retrying with high-limit tertiary model (${this.tertiaryFallbackModel})...`);
+        requestBody.model = this.tertiaryFallbackModel;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        response = await fetch(GROQ_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify(requestBody),
+        });
+      }
+
       if (!response.ok) {
-        const fallbackErrorText = await response.text();
-        throw new Error(`Groq API error (${response.status}): ${fallbackErrorText}`);
+        const finalErrorText = await response.text();
+        throw new Error(`Groq API error (${response.status}): ${finalErrorText}`);
       }
     }
 
@@ -318,7 +364,7 @@ UNIVERSAL RULES (apply in both modes):
       }
 
       return {
-        model: this.model,
+        model: requestBody.model,
         created_at: new Date().toISOString(),
         response: fullResponse,
         done: true,
@@ -329,7 +375,7 @@ UNIVERSAL RULES (apply in both modes):
     const data = await response.json() as any;
     const text = data.choices?.[0]?.message?.content || '';
     return {
-      model: this.model,
+      model: requestBody.model,
       created_at: new Date().toISOString(),
       response: text,
       done: true,
@@ -337,7 +383,7 @@ UNIVERSAL RULES (apply in both modes):
   }
 
   /**
-   * Format candidate profile into concise markdown for the LLM context.
+   * Format candidate profile into concise markdown representing Artas's full diverse portfolio.
    */
   private formatProfile(profile: Profile): string {
     const sections: string[] = [];
@@ -358,13 +404,20 @@ UNIVERSAL RULES (apply in both modes):
       sections.push(`Key Experience: ${expList}`);
     }
 
-    if (profile.projects?.length) {
-      const topProjects = profile.projects
-        .slice(0, 4)
-        .map((p) => `${p.name} (${p.technologies?.slice(0, 3).join(', ')})`)
-        .join('; ');
-      sections.push(`Featured Projects: ${topProjects}`);
-    }
+    // Represent a diverse cross-section across all domains instead of just the first 4 array items
+    const diverseProjectCategories = [
+      'OpportunityOS (Gemini, Next.js, FastAPI)',
+      'RESOLVE 3U CubeSat (ESP32 OBC, Raspberry Pi 5, bladeRF SDR)',
+      'Autonomous Self-Balancing Robot (ESP32, MPU6050, PID & Lead-Lag)',
+      'AI Automatic Modulation Classifier (1D ResNet, RadioML I/Q)',
+      'Futuristic AI Tic-Tac-Toe (Next.js, TypeScript, Minimax Algorithm with Alpha-Beta pruning)',
+      '3D Dino Game (Three.js, WebGL endless runner, 60 FPS, 3D AABB collision detection)',
+      'Handsign Detection Project (OpenCV, Google MediaPipe 21-point landmark tracking)',
+      'SaaS Auth API (Python, FastAPI, JWT with refresh rotation, RBAC)',
+      'AI Evaluation Engineer (Habitat & AQE, golden patches, adversarial test suites)',
+    ];
+
+    sections.push(`Featured Projects Portfolio:\n- ${diverseProjectCategories.join('\n- ')}`);
 
     return sections.join('\n');
   }

@@ -4,15 +4,16 @@
  * Distinguishes between:
  * 1. Interviewer Questions (interrogatives, interview prompts, follow-ups)
  * 2. Candidate Answers (reading the AI Coach suggestion, 1st-person self-statements, conversational responses)
+ * 3. Fillers & Noise (stuttering, acoustic hallucinations, isolated background sounds)
  *
  * Employs a multi-signal scoring system:
  * - Signal 1: Echo & Lexical N-Gram Overlap with Active AI Suggestion
  * - Signal 2: 1st-Person Declarative & Self-Referential Grammar
  * - Signal 3: Interrogative Inversion & Question Mark Detection
- * - Signal 4: Conversational Turn-Taking Context
+ * - Signal 4: Conversational Turn-Taking Context & Noise Guard
  */
 
-export type SpokenRole = 'question' | 'answer';
+export type SpokenRole = 'question' | 'answer' | 'filler';
 
 export interface ClassificationContext {
   activeSuggestion?: string;
@@ -73,9 +74,9 @@ const CANDIDATE_1ST_PERSON_PATTERNS = [
   // Past actions, work, experience
   /\b(i have|i've|i built|i worked|i work|my experience|in my experience|in my previous|in my last|my background|what i did|i used|i created|i led|i designed|i developed|i contributed|i started|i implemented|i handled|i managed)\b/i,
   // Personal opinions & reasoning
-  /\b(i usually|i prefer|i think that|from my perspective|for me|so basically i|so what i did|so in this case i|in my opinion|my approach is|my approach was)\b/i,
+  /\b(i usually|i prefer|i think that|from my perspective|for me|so basically i|so what i did|so in this case i|in my opinion|my approach is|my approach was|i think it's|i feel that)\b/i,
   // Conversational answering starters & acknowledgements
-  /^(yes|yeah|sure|definitely|absolutely|right|of course|to answer that|well basically|as mentioned|thank you|thanks for asking|okay|ok|sounds good|got it|alright|cool|makes sense|i see|sure thing)\b/i,
+  /^(yes|yeah|sure|definitely|absolutely|right|of course|to answer that|well basically|as mentioned|thank you|thanks for asking|okay|ok|sounds good|got it|alright|cool|makes sense|i see|sure thing|no problem)\b/i,
 ];
 
 // ── Patterns for Interviewer Questions / Prompts ─────────────────────────────
@@ -88,10 +89,27 @@ const INTERVIEWER_QUESTION_PATTERNS = [
   /^(tell me|talk to me|walk me through|describe|explain|give me an example|elaborate on|say|let's discuss|can we talk about)\b/i,
 ];
 
+// ── Patterns for Whisper Acoustic Noise & Repetitive Artifacts ──────────────
+const NOISE_OR_FILLER_PATTERNS = [
+  /^(cha(\s*cha)+)$/i,
+  /^(tch(\s*tch)+)$/i,
+  /^(ha(\s*ha)+)$/i,
+  /^(\.{1,}|-{1,}|,{1,})$/,
+  /^(so|uh|um|oh|ah|mhm|hmm|huh|there|okay|right|all right|mama|al-azhar|al azhar|talk to sisma|bad drinks|septic)$/i,
+];
+
+/** Strip conversational prefixes or salutations to accurately detect questions */
+function stripLeadingSalutation(text: string): string {
+  return text
+    .replace(/^(hi|hello|hey|okay|ok|so|well|all right|tell me|now)\s*,?\s*([a-z0-9_-]+\s*,?\s*)?/i, '')
+    .trim();
+}
+
 /**
- * Classifies an incoming transcribed speech segment as either:
- * - 'question': Interviewer asking or prompting
+ * Classifies an incoming transcribed speech segment as:
+ * - 'question': Substantive interviewer question or prompt
  * - 'answer': Candidate speaking / echoing the coach response
+ * - 'filler': Ambient acoustic noise, repetitive syllables, or minor filler sound
  */
 export function classifyUtterance(
   text: string,
@@ -100,9 +118,37 @@ export function classifyUtterance(
   const clean = text.trim();
   if (!clean) {
     return {
-      role: 'question',
-      confidence: 0.5,
+      role: 'filler',
+      confidence: 1.0,
       reason: 'Empty utterance',
+      echoRatio: 0,
+      scores: { candidateScore: 0, interviewerScore: 0 },
+    };
+  }
+
+  // 1. Check for pure noise or repetitive filler artifacts (ignoring trailing punctuation)
+  const strippedNoise = clean.replace(/[\.\,\?\!\-\s]+$/g, '').trim();
+  for (const pattern of NOISE_OR_FILLER_PATTERNS) {
+    if (pattern.test(strippedNoise)) {
+      return {
+        role: 'filler',
+        confidence: 0.95,
+        reason: `Ignored filler/noise pattern: "${clean}"`,
+        echoRatio: 0,
+        scores: { candidateScore: 0, interviewerScore: 0 },
+      };
+    }
+  }
+
+  const rawWords = tokenize(clean);
+  const utteranceTokens = extractContentTokens(clean);
+
+  // Single word without a question mark is never a question
+  if (rawWords.length <= 1 && !clean.endsWith('?')) {
+    return {
+      role: 'filler',
+      confidence: 0.9,
+      reason: `Isolated word without question mark: "${clean}"`,
       echoRatio: 0,
       scores: { candidateScore: 0, interviewerScore: 0 },
     };
@@ -112,12 +158,10 @@ export function classifyUtterance(
   let interviewerScore = 0;
   const reasons: string[] = [];
 
-  const utteranceTokens = extractContentTokens(clean);
-  const rawWords = tokenize(clean);
-
   // ── Signal 1: Echo Detection (comparing with Active AI Suggestion) ─────────
   let echoRatio = 0;
   let hasPhraseEcho = false;
+  let matchedTokens = 0;
 
   if (context?.activeSuggestion && context.activeSuggestion.trim().length > 15) {
     const suggestionContentTokens = new Set(extractContentTokens(context.activeSuggestion));
@@ -125,7 +169,6 @@ export function classifyUtterance(
 
     // 1a. Token overlap
     if (utteranceTokens.length > 0) {
-      let matchedTokens = 0;
       for (const tok of utteranceTokens) {
         if (suggestionContentTokens.has(tok)) {
           matchedTokens++;
@@ -138,7 +181,6 @@ export function classifyUtterance(
     if (rawWords.length >= 3) {
       for (let i = 0; i <= rawWords.length - 3; i++) {
         const triGram = `${rawWords[i]} ${rawWords[i + 1]} ${rawWords[i + 2]}`;
-        // Skip purely stopword trigrams like "and i am"
         const hasContent = rawWords[i].length > 2 || rawWords[i + 1].length > 2 || rawWords[i + 2].length > 2;
         if (hasContent && suggestionLower.includes(triGram)) {
           hasPhraseEcho = true;
@@ -147,8 +189,9 @@ export function classifyUtterance(
       }
     }
 
-    if (echoRatio >= 0.20 || hasPhraseEcho) {
-      const boost = Math.min(80, Math.round(echoRatio * 100) + (hasPhraseEcho ? 30 : 0));
+    // Meaningful echo requires at least 2 content tokens matching OR a 3-word phrase match
+    if ((echoRatio >= 0.40 && matchedTokens >= 2) || hasPhraseEcho) {
+      const boost = Math.min(80, Math.round(echoRatio * 100) + (hasPhraseEcho ? 35 : 0));
       candidateScore += boost;
       reasons.push(`Echoing AI suggestion (overlap: ${(echoRatio * 100).toFixed(0)}%${hasPhraseEcho ? ', phrase match' : ''})`);
     }
@@ -159,49 +202,72 @@ export function classifyUtterance(
   for (const pattern of CANDIDATE_1ST_PERSON_PATTERNS) {
     if (pattern.test(clean)) {
       matched1stPerson = true;
-      candidateScore += 45;
+      candidateScore += 50;
       reasons.push(`Candidate 1st-person phrasing ("${clean.slice(0, 30)}...")`);
       break;
     }
   }
 
   // ── Signal 3: Interviewer Question Intent ───────────────────────────────────
+  // Test both original string and stripped-salutation string (e.g. "Hi Arthas, have you ever build a game?")
+  const strippedClean = stripLeadingSalutation(clean);
   let matchedInterviewerPattern = false;
   for (const pattern of INTERVIEWER_QUESTION_PATTERNS) {
-    if (pattern.test(clean)) {
+    if (pattern.test(clean) || pattern.test(strippedClean)) {
       matchedInterviewerPattern = true;
-      interviewerScore += 50;
+      interviewerScore += 55;
       reasons.push(`Interviewer prompt/interrogative start ("${clean.slice(0, 30)}...")`);
       break;
     }
   }
 
-  // Question mark strongly points to interviewer unless candidate is reciting
+  // Question mark indicates question only if accompanied by sufficient word length
   if (clean.endsWith('?')) {
-    interviewerScore += 35;
-    reasons.push('Ends with question mark');
+    if (rawWords.length >= 2) {
+      interviewerScore += 40;
+      reasons.push('Ends with question mark');
+    }
   }
 
-  // ── Signal 4: Conversational Turn-Taking Context ────────────────────────────
-  // If an AI suggestion is actively waiting on screen and hasn't been superseded:
+  // ── Signal 4: Active Suggestion Preservation Bias ───────────────────────────
+  // When an AI suggestion is actively on screen:
+  // If the utterance has NO interviewer cues, it's either the candidate talking or ambient conversation
   if (context?.hasActiveSuggestion && context.activeSuggestion && context.activeSuggestion.length > 20) {
-    // If not explicitly asking a question, default bias favors candidate reading answer
     if (!matchedInterviewerPattern && !clean.endsWith('?')) {
-      candidateScore += 25;
+      candidateScore += 30;
       reasons.push('Active AI suggestion waiting on screen');
     }
   }
 
   // ── Final Decision ─────────────────────────────────────────────────────────
-  const isCandidate = candidateScore > interviewerScore && candidateScore >= 35;
-  const role: SpokenRole = isCandidate ? 'answer' : 'question';
+  // A question MUST have explicit interviewer cues (interviewerScore >= 40)
+  // AND must outweigh candidate cues
+  const isQuestion = interviewerScore >= 40 && interviewerScore > candidateScore && rawWords.length >= 2;
+  const isCandidate = candidateScore > 0 && candidateScore >= interviewerScore;
+
+  let role: SpokenRole = 'filler';
+  if (isQuestion) {
+    role = 'question';
+  } else if (isCandidate || candidateScore > 0) {
+    role = 'answer';
+  } else {
+    // Neither interviewer nor candidate scored: check if substantive enough to be candidate conversation
+    if (rawWords.length >= 4) {
+      role = 'answer';
+      reasons.push('Candidate conversational speech');
+    } else {
+      role = 'filler';
+      reasons.push('Ambient audio snippet / filler');
+    }
+  }
+
   const margin = Math.abs(candidateScore - interviewerScore);
-  const confidence = Math.min(1.0, Math.max(0.6, 0.5 + margin / 150));
+  const confidence = Math.min(1.0, Math.max(0.6, 0.5 + margin / 120));
 
   return {
     role,
     confidence: Number(confidence.toFixed(2)),
-    reason: reasons.length > 0 ? reasons.join('; ') : (role === 'question' ? 'Default interviewer question' : 'Candidate speech'),
+    reason: reasons.length > 0 ? reasons.join('; ') : (role === 'question' ? 'Interviewer question' : 'Candidate speech'),
     echoRatio: Number(echoRatio.toFixed(2)),
     scores: {
       candidateScore,

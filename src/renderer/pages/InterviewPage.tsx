@@ -77,21 +77,35 @@ export default function InterviewPage() {
 
   const isCandidateTurn = Boolean(ollama.suggestion && ollama.suggestion.trim().length > 10 && !ollama.isGenerating);
 
+  const lastGenerationTimeRef = useRef<number>(0);
+
   // ── VAD Segment Handler ────────────────────────────────────────────────
   const handleVoiceSegment = useCallback(
     (transcribedText: string) => {
       const clean = transcribedText.trim();
       if (!clean) return;
 
-      // 1. Filter out pure filler sounds
-      const fillers = ['oh', 'uh', 'um', 'ah', 'hmm', 'huh', 'mhm'];
-      const words = clean.toLowerCase().replace(/[^a-z]/g, ' ').trim().split(/\s+/);
-      if (words.length === 1 && fillers.includes(words[0])) {
-        console.log(`[InterviewPage] Ignored conversational filler sound: "${clean}"`);
-        return;
+      // 1. Strip punctuation-only snippets
+      const alphanumeric = clean.replace(/[^a-zA-Z0-9]/g, '');
+      if (alphanumeric.length === 0) return;
+
+      // 2. Filter known Whisper acoustic hallucinations on background noise/hum
+      const lower = clean.toLowerCase();
+      const hallucinationPatterns = [
+        /\b(cha\s*cha)\b/i,
+        /\b(tch\s*tch)\b/i,
+        /\b(al-azhar|al azhar)\b/i,
+        /\b(talk to sisma|septic|bad drinks|principal tendulia)\b/i,
+        /\b(subtitles by|thanks for watching)\b/i,
+      ];
+      for (const pat of hallucinationPatterns) {
+        if (pat.test(lower)) {
+          console.log(`[InterviewPage] 🔇 Ignored Whisper acoustic hallucination: "${clean}"`);
+          return;
+        }
       }
 
-      // 2. Intelligent Role & Echo Classification
+      // 3. Intelligent Role & Echo Classification
       const classification = classifyUtterance(transcribedText, {
         activeSuggestion: ollama.suggestion,
         activeQuestion: activeQuestion,
@@ -102,16 +116,34 @@ export default function InterviewPage() {
         `[InterviewPage] 🗣️ Segment classified as: ${classification.role.toUpperCase()} (confidence: ${classification.confidence}, reason: ${classification.reason})`
       );
 
+      // Ignore noise or filler segments completely
+      if (classification.role === 'filler') {
+        console.log(`[InterviewPage] 🤫 Ignored filler/noise snippet: "${clean}"`);
+        return;
+      }
+
       if (classification.role === 'answer') {
         // Candidate speaking or reading their answer!
-        // 1. Record under Candidate badge in live transcript
+        // Record under Candidate badge in live transcript and preserve AI suggestion on screen
         transcription.addVoiceAnswer(transcribedText);
-        // 2. Protect existing question and coach response from being replaced or overwritten!
         console.log('[InterviewPage] 🔒 Candidate answer detected — AI Coach response preserved on screen.');
         return;
       }
 
-      // 3. Interviewer Turn: Genuine new question or prompt
+      // 4. Rate-limit & generation debounce guard:
+      // Don't fire if already generating, or if triggered within 2.5s
+      const now = Date.now();
+      if (ollama.isGenerating) {
+        console.log(`[InterviewPage] ⏳ Generation already active, skipping new question trigger: "${clean}"`);
+        return;
+      }
+      if (now - lastGenerationTimeRef.current < 2500) {
+        console.log(`[InterviewPage] ⏳ Debounce active (${now - lastGenerationTimeRef.current}ms < 2500ms), skipping: "${clean}"`);
+        return;
+      }
+
+      // 5. Genuine Interviewer Question
+      lastGenerationTimeRef.current = now;
       transcription.addVoiceQuestion(transcribedText);
       setCurrentQuestion(transcribedText);
       setActiveQuestion(transcribedText);
