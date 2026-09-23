@@ -17,6 +17,7 @@ import { useAudio } from '../hooks/useAudio';
 import { useTranscription } from '../hooks/useTranscription';
 import { useOllama } from '../hooks/useOllama';
 import type { CodingSolution } from '../../shared/types';
+import { classifyUtterance } from '../../shared/speechClassifier';
 
 export default function InterviewPage() {
   const transcription = useTranscription();
@@ -68,34 +69,55 @@ export default function InterviewPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const isCandidateTurn = Boolean(ollama.suggestion && ollama.suggestion.trim().length > 10 && !ollama.isGenerating);
+
   // ── VAD Segment Handler ────────────────────────────────────────────────
   const handleVoiceSegment = useCallback(
     (transcribedText: string) => {
-      const clean = transcribedText.trim().replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9?]+$/g, '').trim();
+      const clean = transcribedText.trim();
       if (!clean) return;
 
-      // Filter out pure single filler words that aren't real questions
-      const fillers = ['oh', 'uh', 'um', 'ah', 'hmm', 'huh', 'mhm', 'okay', 'ok', 'alright', 'yeah', 'yep', 'nope', 'no', 'yes'];
-      const words = clean.toLowerCase().split(/\s+/);
-      if (words.length <= 1 && fillers.includes(words[0])) {
-        console.log(`[InterviewPage] Ignored short conversational filler: "${clean}"`);
-        transcription.addVoiceQuestion(clean);
+      // 1. Filter out pure filler sounds
+      const fillers = ['oh', 'uh', 'um', 'ah', 'hmm', 'huh', 'mhm'];
+      const words = clean.toLowerCase().replace(/[^a-z]/g, ' ').trim().split(/\s+/);
+      if (words.length === 1 && fillers.includes(words[0])) {
+        console.log(`[InterviewPage] Ignored conversational filler sound: "${clean}"`);
         return;
       }
 
-      // Interviewer speaking → question
+      // 2. Intelligent Role & Echo Classification
+      const classification = classifyUtterance(transcribedText, {
+        activeSuggestion: ollama.suggestion,
+        activeQuestion: activeQuestion,
+        hasActiveSuggestion: Boolean(ollama.suggestion && ollama.suggestion.trim().length > 10),
+      });
+
+      console.log(
+        `[InterviewPage] 🗣️ Segment classified as: ${classification.role.toUpperCase()} (confidence: ${classification.confidence}, reason: ${classification.reason})`
+      );
+
+      if (classification.role === 'answer') {
+        // Candidate speaking or reading their answer!
+        // 1. Record under Candidate badge in live transcript
+        transcription.addVoiceAnswer(transcribedText);
+        // 2. Protect existing question and coach response from being replaced or overwritten!
+        console.log('[InterviewPage] 🔒 Candidate answer detected — AI Coach response preserved on screen.');
+        return;
+      }
+
+      // 3. Interviewer Turn: Genuine new question or prompt
       transcription.addVoiceQuestion(transcribedText);
       setCurrentQuestion(transcribedText);
       setActiveQuestion(transcribedText);
 
-      // Trigger AI answer generation immediately without getting blocked!
+      // Trigger AI answer generation for the new question immediately
       const recentContext = transcription.transcript
         .slice(-4)
         .map((e) => e.text)
         .join(' ');
       ollama.generateSuggestion(transcribedText, recentContext, chatHistory);
     },
-    [transcription, ollama, chatHistory]
+    [transcription, ollama, activeQuestion, chatHistory]
   );
 
   const audio = useAudio(handleVoiceSegment);
@@ -256,13 +278,38 @@ export default function InterviewPage() {
           </div>
         </div>
 
-        {/* Turn status + Ctrl hint */}
+        {/* Conversational Turn Status + Sync info */}
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-xs font-medium text-slate-200">
-              Session Active — Press <kbd className="bg-surface-300/40 px-1.5 py-0.5 rounded text-slate-300 font-bold mx-0.5">Space</kbd> to start/stop recording your question
-            </span>
+            {ollama.isGenerating ? (
+              <>
+                <div className="h-2.5 w-2.5 rounded-full bg-purple-400 animate-ping" />
+                <span className="text-xs font-semibold text-purple-300">
+                  ⚡ AI Coach Generating Optimal Answer...
+                </span>
+              </>
+            ) : isCandidateTurn ? (
+              <>
+                <div className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-xs font-semibold text-emerald-300">
+                  🟢 AI Answer Ready — Read aloud when ready (Suggestion locked on screen)
+                </span>
+              </>
+            ) : audio.isListening ? (
+              <>
+                <div className="h-2.5 w-2.5 rounded-full bg-blue-400 animate-pulse" />
+                <span className="text-xs font-medium text-slate-200">
+                  🎙️ Listening — Auto-detects Interviewer Question vs Your Answer
+                </span>
+              </>
+            ) : (
+              <>
+                <div className="h-2.5 w-2.5 rounded-full bg-slate-500" />
+                <span className="text-xs font-medium text-slate-400">
+                  Session Standby — Press <kbd className="bg-surface-300/40 px-1.5 py-0.5 rounded text-slate-300 font-bold mx-0.5">Space</kbd> to start/stop listening
+                </span>
+              </>
+            )}
           </div>
 
           <div className="text-xs text-slate-400">
@@ -286,7 +333,7 @@ export default function InterviewPage() {
             suggestion={ollama.suggestion}
             isGenerating={ollama.isGenerating}
             error={ollama.error}
-            activeTurn="interviewer"
+            activeTurn={isCandidateTurn ? 'candidate' : 'interviewer'}
             onGenerate={handleSubmitQuestion}
           />
 

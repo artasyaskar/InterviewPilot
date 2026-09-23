@@ -26,6 +26,7 @@ import { CodeSolverService } from './services/codeSolverService';
 import { MobileServer } from './services/mobileServer';
 import { IPC_CHANNELS } from '../shared/types';
 import type { Profile, Settings, Session, ProjectEntry, GenerationMetrics } from '../shared/types';
+import { classifyUtterance } from '../shared/speechClassifier';
 
 // Ensure Web Audio API and media streams run smoothly without user gesture in background/headless windows
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -48,6 +49,10 @@ const contextBuilder = new ContextBuilder();
 const screenCaptureService = new ScreenCaptureService();
 const codeSolverService = new CodeSolverService();
 const mobileServer = new MobileServer();
+
+// Conversational Turn-Taking & Echo State
+let currentActiveSuggestion = '';
+let currentActiveQuestion = '';
 
 /** Returns the active AI service based on user settings */
 async function getActiveAIService() {
@@ -101,15 +106,34 @@ function registerIpcHandlers(): void {
       const result = await transcriptionService.transcribe(buffer);
 
       if (result && result.text) {
+        const classification = classifyUtterance(result.text, {
+          activeSuggestion: currentActiveSuggestion,
+          activeQuestion: currentActiveQuestion,
+          hasActiveSuggestion: Boolean(currentActiveSuggestion && currentActiveSuggestion.length > 10),
+        });
+
+        console.log(`[TurnClassifier] Transcribed: "${result.text.slice(0, 45)}..." -> Role: ${classification.role.toUpperCase()} (confidence: ${classification.confidence}, reason: ${classification.reason})`);
+
+        if (classification.role === 'question') {
+          currentActiveQuestion = result.text;
+          currentActiveSuggestion = ''; // Reset suggestion when interviewer asks a new question
+        }
+
         mobileServer.broadcast({
           type: 'transcript_update',
           payload: {
             id: `tr_${Date.now()}`,
-            type: 'question',
+            type: classification.role,
             text: result.text,
             timestamp: new Date().toISOString(),
           },
         });
+
+        return {
+          ...result,
+          role: classification.role,
+          classification,
+        };
       }
 
       return result;
@@ -123,6 +147,8 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.OLLAMA_GENERATE, async (_event, prompt: string, _contextDummy?: string, chatHistory?: any[]) => {
+    currentActiveQuestion = prompt;
+    currentActiveSuggestion = '';
     const totalStartTime = Date.now();
     try {
       // 1. Check local response cache first (only if no chat history to avoid stale answers)
@@ -178,6 +204,7 @@ function registerIpcHandlers(): void {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('ollama:done', response.response);
       }
+      currentActiveSuggestion = response.response;
       mobileServer.broadcast({
         type: 'coach_done',
         payload: response.response,
@@ -596,6 +623,8 @@ app.whenReady().then(async () => {
 
   mobileServer.onAskQuestion = async (prompt: string, context?: string, chatHistory?: any[]) => {
     console.log(`[MobileServer] Remote question asked: "${prompt}"`);
+    currentActiveQuestion = prompt;
+    currentActiveSuggestion = '';
     const { service } = await getActiveAIService();
     const currentProfile = await storageService.getProfile();
     const currentSettings = await storageService.getSettings();
@@ -616,6 +645,7 @@ app.whenReady().then(async () => {
       mobileServer.broadcast({ type: 'coach_stream', payload: chunk });
     }, currentSettings.answerMode, prunedHistory);
 
+    currentActiveSuggestion = resp.response;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('ollama:done', resp.response);
     }

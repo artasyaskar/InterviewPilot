@@ -20,6 +20,7 @@ interface UseTranscriptionReturn {
   clearTranscript: () => void;
   addManualEntry: (text: string, type: TranscriptEntry['type']) => void;
   addVoiceQuestion: (text: string) => void;
+  addVoiceAnswer: (text: string) => void;
 }
 
 export function useTranscription(): UseTranscriptionReturn {
@@ -38,7 +39,11 @@ export function useTranscription(): UseTranscriptionReturn {
 
         const text = (result?.text || (typeof result === 'string' ? result : '')).trim();
         if (text) {
-          setCurrentText(text);
+          const entryType = (result?.type as TranscriptEntry['type']) || 'question';
+          // Only update currentText if this is an interviewer question
+          if (entryType === 'question') {
+            setCurrentText(text);
+          }
 
           const segments = Array.isArray(result?.segments) ? result.segments : [];
           const avgConfidence =
@@ -48,7 +53,7 @@ export function useTranscription(): UseTranscriptionReturn {
 
           const entry: TranscriptEntry = {
             id: result?.id || `entry_${Date.now()}_${entryCountRef.current++}`,
-            type: result?.type || 'question', // Voice = recruiter's question
+            type: entryType,
             text: text,
             timestamp: result?.timestamp || new Date().toISOString(),
             confidence: avgConfidence,
@@ -82,8 +87,19 @@ export function useTranscription(): UseTranscriptionReturn {
   const addVoiceQuestion = useCallback((text: string) => {
     setCurrentText(text);
     const entry: TranscriptEntry = {
-      id: `voice_${Date.now()}_${entryCountRef.current++}`,
+      id: `voice_q_${Date.now()}_${entryCountRef.current++}`,
       type: 'question',
+      text: text.trim(),
+      timestamp: new Date().toISOString(),
+    };
+    setTranscript((prev) => [...prev, entry]);
+  }, []);
+
+  /** Add a voice-detected candidate answer directly */
+  const addVoiceAnswer = useCallback((text: string) => {
+    const entry: TranscriptEntry = {
+      id: `voice_ans_${Date.now()}_${entryCountRef.current++}`,
+      type: 'answer',
       text: text.trim(),
       timestamp: new Date().toISOString(),
     };
@@ -120,5 +136,6 @@ export function useTranscription(): UseTranscriptionReturn {
     clearTranscript,
     addManualEntry,
     addVoiceQuestion,
+    addVoiceAnswer,
   };
 }

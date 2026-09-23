@@ -77,35 +77,45 @@ export default React.memo(function TranscriptPanel({
             {rollingTranscript.map((entry) => (
               <div
                 key={entry.id}
-                className={`animate-slide-up rounded-lg p-3 ${
+                className={`animate-slide-up rounded-lg p-3 transition-all ${
                   entry.type === 'question'
-                    ? 'border-l-2 border-amber-400/50 bg-amber-400/5'
+                    ? 'border-l-4 border-amber-400/80 bg-amber-400/[0.07] shadow-sm shadow-amber-950/20'
                     : entry.type === 'system'
-                    ? 'border-l-2 border-slate-500/50 bg-slate-500/5'
-                    : 'border-l-2 border-accent/50 bg-accent/5'
+                    ? 'border-l-4 border-slate-500/60 bg-slate-500/5'
+                    : 'border-l-4 border-emerald-400/80 bg-emerald-400/[0.07] shadow-sm shadow-emerald-950/20'
                 }`}
               >
-                <div className="mb-1 flex items-center justify-between">
-                  <span
-                    className={`text-xs font-medium uppercase tracking-wider ${
-                      entry.type === 'question'
-                        ? 'text-amber-400'
-                        : entry.type === 'system'
-                        ? 'text-slate-400'
-                        : 'text-accent-light'
-                    }`}
-                  >
-                    {entry.type}
-                  </span>
-                  <span className="text-xs text-slate-600">
+                <div className="mb-1.5 flex items-center justify-between">
+                  {entry.type === 'question' ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-400/15 px-2 py-0.5 text-[11px] font-bold text-amber-300 border border-amber-400/30 tracking-wide uppercase">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                      🎙️ Interviewer
+                    </span>
+                  ) : entry.type === 'system' ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-slate-400 border border-slate-500/30 tracking-wide uppercase">
+                      ⚙️ System
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-400/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300 border border-emerald-400/30 tracking-wide uppercase">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      🟢 You (Candidate)
+                    </span>
+                  )}
+                  <span className="text-xs text-slate-500 font-mono">
                     {new Date(entry.timestamp).toLocaleTimeString()}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed text-slate-300">
+                <p className={`text-sm leading-relaxed ${
+                  entry.type === 'question'
+                    ? 'font-medium text-amber-50/95'
+                    : entry.type === 'system'
+                    ? 'text-xs italic text-slate-400'
+                    : 'text-slate-200'
+                }`}>
                   {entry.text}
                 </p>
                 {entry.confidence !== undefined && (
-                  <span className="mt-1 inline-block text-xs text-slate-600">
+                  <span className="mt-1 inline-block text-[10px] text-slate-500">
                     Confidence: {(Math.exp(entry.confidence) * 100).toFixed(0)}%
                   </span>
                 )}
