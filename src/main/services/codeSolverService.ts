@@ -12,6 +12,7 @@
 
 import Tesseract from 'tesseract.js';
 import type { Settings, CodingSolution } from '../../shared/types';
+import { groqKeyManager } from './groqKeyManager';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -20,7 +21,10 @@ export class CodeSolverService {
   private textModel = 'openai/gpt-oss-120b';
 
   configure(settings: Partial<Settings>): void {
-    if (settings.groqApiKey) this.groqApiKey = settings.groqApiKey;
+    if (settings.groqApiKey) {
+      this.groqApiKey = settings.groqApiKey;
+      groqKeyManager.reloadKeys(settings.groqApiKey);
+    }
     if (settings.groqModel) this.textModel = settings.groqModel;
   }
 
@@ -37,9 +41,9 @@ export class CodeSolverService {
     targetLanguage = 'python',
     onChunk?: (chunk: string) => void
   ): Promise<CodingSolution> {
-    if (!this.groqApiKey) {
+    if (!groqKeyManager.getActiveKey() && !this.groqApiKey) {
       throw new Error(
-        'No Groq API key configured. Please enter your Groq API key in Settings to use the Live Coding Solver.'
+        'No Groq API key configured. Please add your Groq API keys to .env or Settings to use the Live Coding Solver.'
       );
     }
 
@@ -96,53 +100,56 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
 
       console.log(`[CodeSolver] Querying Groq model (${this.textModel}) with problem context...`);
 
-      // 2. Call Groq with text model
+      // 2. Call Groq with key failover loop
       let activeModel = this.textModel || 'openai/gpt-oss-120b';
-      let response = await fetch(GROQ_API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.groqApiKey}`,
-        },
-        body: JSON.stringify({
-          model: activeModel,
-          messages: [
-            {
-              role: 'user',
-              content: promptText,
-            },
-          ],
-          temperature: 0.2,
-          max_tokens: 1500,
-          stream: !!onChunk,
-        }),
-      });
+      const maxAttempts = Math.max(3, groqKeyManager.getKeyCount() + 1);
+      let response: Response | null = null;
 
-      // Fallback model check if 400/404/decommissioned/429
-      if (!response.ok && (response.status === 400 || response.status === 404 || response.status === 429)) {
-        const fallbackModel = activeModel === 'openai/gpt-oss-120b' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b';
-        console.warn(`[CodeSolver] Primary model (${activeModel}) failed with ${response.status}. Retrying with fast failover ${fallbackModel}...`);
-        activeModel = fallbackModel;
-        response = await fetch(GROQ_API_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${this.groqApiKey}`,
-          },
-          body: JSON.stringify({
-            model: activeModel,
-            messages: [{ role: 'user', content: promptText }],
-            temperature: 0.2,
-            max_tokens: 1500,
-            stream: !!onChunk,
-          }),
-        });
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const activeKey = groqKeyManager.getActiveKey() || this.groqApiKey;
+        try {
+          response = await fetch(GROQ_API_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${activeKey}`,
+            },
+            body: JSON.stringify({
+              model: activeModel,
+              messages: [{ role: 'user', content: promptText }],
+              temperature: 0.2,
+              max_tokens: 1500,
+              stream: !!onChunk,
+            }),
+          });
+
+          if (response.status === 429) {
+            console.warn(`[CodeSolver] ⚠️ Rate limit 429 on Groq key. Rotating to next key in pool...`);
+            groqKeyManager.reportRateLimit(activeKey, 25);
+            continue;
+          }
+
+          // Fallback model check if 400/404/decommissioned
+          if (!response.ok && (response.status === 400 || response.status === 404)) {
+            const fallbackModel = activeModel === 'openai/gpt-oss-120b' ? 'openai/gpt-oss-20b' : 'llama-3.1-8b-instant';
+            console.warn(`[CodeSolver] Primary model (${activeModel}) returned ${response.status}. Retrying with fast model ${fallbackModel}...`);
+            activeModel = fallbackModel;
+            continue;
+          }
+
+          if (response.ok) {
+            break;
+          }
+        } catch (fetchErr) {
+          console.warn(`[CodeSolver] Fetch attempt ${attempt} failed:`, fetchErr);
+          groqKeyManager.reportRateLimit(activeKey, 10);
+        }
       }
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`[CodeSolver] Groq error (${response.status}):`, errorText);
-        throw new Error(`Groq API error (${response.status}): ${errorText}`);
+      if (!response || !response.ok) {
+        const errorText = response ? await response.text() : 'No response from Groq';
+        console.error(`[CodeSolver] Groq error (${response?.status}):`, errorText);
+        throw new Error(`Groq API error (${response?.status}): ${errorText}`);
       }
 
       let fullText = '';
