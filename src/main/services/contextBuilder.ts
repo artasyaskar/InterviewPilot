@@ -11,6 +11,10 @@ export class ContextBuilder {
       triggers: ['game', 'games', 'gaming', 'dino', '3d dino', 'tic-tac-toe', 'tictac', 'minimax', 'three.js', 'webgl', 'puzzle', 'puzzleverse', 'alpha-beta'],
     },
     {
+      name: 'RAG & Document Intelligence',
+      triggers: ['rag', 'retrieval-augmented', 'retrieval augmented', 'semantic search', 'bible-ai', 'vector search', 'embeddings', 'document intelligence', 'chunking'],
+    },
+    {
       name: 'OpportunityOS',
       triggers: ['opportunityos', 'opportunity', 'hackathon', 'gemini', 'vertex ai', 'revenue', 'scholarship', 'pro users', 'sop generation'],
     },
@@ -165,6 +169,9 @@ export class ContextBuilder {
       q.includes('dino') ||
       q.includes('tic-tac-toe') ||
       q.includes('tictac') ||
+      q.includes('rag') ||
+      q.includes('retrieval') ||
+      q.includes('bible-ai') ||
       q.includes('opportunityos') ||
       q.includes('cubesat') ||
       q.includes('satellite') ||
@@ -275,6 +282,10 @@ Guidance:
       recommendedProject = `Games & Interactive Graphics:
 - Futuristic AI Tic-Tac-Toe (TicTacGame_AI): Built with Next.js, TypeScript, and Tailwind CSS. Employs the Minimax decision algorithm with Alpha-Beta pruning to evaluate recursive board state trees in real time.
 - 3D Dino Game (3D_DinoGame): Three.js and WebGL browser endless runner. Features a 60 FPS requestAnimationFrame render loop, 3D AABB bounding-box collision detection, and procedural obstacle generation.`;
+    } else if (qLower.includes('rag') || qLower.includes('retrieval') || qLower.includes('semantic search') || qLower.includes('bible') || qLower.includes('chunking')) {
+      recommendedProject = `RAG & Document Intelligence Projects:
+- Project.Bible-Ai: Full-stack RAG document intelligence platform (TypeScript/Next.js frontend + Python FastAPI NLP backend) designed to semantically chunk, query, and summarize large textual corpora with context-bounded LLM generation and exact verse citations.
+- OpportunityOS RAG Pipeline: Ingests unstructured international student CVs/transcripts (GPA, test scores, research papers) and cross-matches them against indexed opportunity databases using Vertex AI & Gemini with strict schema grounding, dynamically generating tailored Statements of Purpose (SOPs).`;
     } else if (qLower.includes('vision') || qLower.includes('gesture') || qLower.includes('hand') || qLower.includes('sign language') || qLower.includes('opencv') || qLower.includes('mediapipe')) {
       recommendedProject = 'Handsign Detection Project (OpenCV, Google MediaPipe 21-point hand landmark tracking, real-time 30+ FPS sign language translation on CPU).';
     } else if (qLower.includes('voice') || qLower.includes('whisper') || qLower.includes('speech') || qLower.includes('assistant') || qLower.includes('acoustic')) {
@@ -303,6 +314,8 @@ Guidance:
 
       if (qLower.includes('game') || qLower.includes('dino') || qLower.includes('tic') || qLower.includes('puzzle')) {
         matchedProj = profile.projects.find((p) => p.name.toLowerCase().includes('tictac') || p.name.toLowerCase().includes('dino'));
+      } else if (qLower.includes('rag') || qLower.includes('retrieval') || qLower.includes('semantic search') || qLower.includes('bible')) {
+        matchedProj = profile.projects.find((p) => p.name.toLowerCase().includes('bible')) || profile.projects.find((p) => p.name.toLowerCase().includes('opportunityos'));
       } else if (qLower.includes('vision') || qLower.includes('gesture') || qLower.includes('hand') || qLower.includes('opencv')) {
         matchedProj = profile.projects.find((p) => p.name.toLowerCase().includes('handsign'));
       } else if (qLower.includes('voice') || qLower.includes('whisper') || qLower.includes('speech')) {

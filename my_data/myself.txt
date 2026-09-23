@@ -942,5 +942,10 @@ Artas's technical portfolio spans far beyond OpportunityOS. He has built and arc
 - Autonomous Self-Balancing Robot: Two-wheeled inverted pendulum robot using ESP32, MPU6050 IMU, complementary filter, and a hybrid PID + Lead-Lag controller modeled in MATLAB.
 - AI Automatic Modulation Classifier (AMC): Deep learning RF signal classifier using a 1D ResNet with Squeeze-and-Excitation attention mechanisms trained on RadioML 2018.01A raw I/Q samples.
 
+7. RAG & DOCUMENT INTELLIGENCE:
+- Project.Bible-Ai: Full-stack RAG document intelligence platform (TypeScript/Next.js frontend + Python FastAPI NLP backend) designed to semantically chunk, query, and summarize large historical texts with context-bounded LLM generation and exact verse citations. Handled token overflow and hallucination via sliding-window semantic chunking and few-shot grounded citations.
+- OpportunityOS RAG Pipeline: Ingests unstructured international student CVs/transcripts (GPA, test scores, research papers) and cross-matches them against indexed opportunity databases using Vertex AI & Gemini with strict schema grounding, dynamically generating tailored Statements of Purpose (SOPs).
+- InterviewPilot Personal RAG Engine: Educational interview coach utilizing localized PDF parsing, regex-based hierarchical document chunking, cosine similarity vector embeddings, and token-budgeted prompt compilation.
+
 ============================================================ END OF
 MYSELF.TXT ============================================================

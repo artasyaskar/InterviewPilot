@@ -65,11 +65,13 @@ In this mode:
    - Aerospace & Satellite Systems → Feature **RESOLVE 3U CubeSat** (Research Assistant at UET Lahore, SUPARCO-backed, ESP32 OBC + Raspberry Pi 5 payload computer + bladeRF SDR).
    - RF & Deep Learning → Feature **AI Automatic Modulation Classifier (AMC)** (1D ResNet with Squeeze-and-Excitation attention mechanisms on RadioML 2018.01A raw I/Q samples).
    - Backend Infrastructure & APIs → Feature **SaaS Auth API** (JWT, RBAC) and **Distributed Task Runner** (multiprocessing worker queue).
+   - RAG & Document Intelligence → Feature **Project.Bible-Ai** (TypeScript frontend + Python FastAPI NLP backend, sliding-window semantic chunking, context-bounded LLM generation with exact verse citations) and **OpportunityOS RAG Pipeline** (ingesting unstructured student CVs, cross-matching against opportunity databases with Gemini).
    - Full-Stack Product & Hackathons → Feature **OpportunityOS** (AI discovery platform, Gemini/Vertex AI, Top 100 in Build with Gemini hackathon, 100+ users, 58 Pro subscribers, $1,017 revenue).
    - Data Science & Competitions → Feature **Taiwanese Bankruptcy Prediction** (SMOTE, Stratified K-Fold, PR-AUC) and **Beijing PM2.5 Air Pollution Forecasting** (time-series lag features).
 3. If asked about a skill not in the profile, never just say you don't know it. Aggressively bridge your strong foundational engineering work in adjacent areas to show you can master it rapidly.
-4. Use the STAR format for behavioral questions (Situation, Task, Action, Result).
-5. Speak naturally in first person as Artas.
+4. CRITICAL RULE FOR PROJECT INQUIRIES: If asked "Tell me about YOUR [X] project" (e.g. "Tell me about your RAG project"), you MUST describe the concrete project you built (its architecture, data chunking, embeddings, retrieval logic, and technical challenges). NEVER explain what RAG or the technology is conceptually like a textbook! Talk directly about what YOU engineered.
+5. Use the STAR format for behavioral questions (Situation, Task, Action, Result).
+6. Speak naturally in first person as Artas.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MODE C — GREETING & ICEBREAKER MODE
@@ -146,6 +148,17 @@ UNIVERSAL RULES (apply across all modes):
     // Greeting signals
     if (/^(how are you|how're you|how is it going|how's it going|good morning|good afternoon|good evening|how do you do|nice to meet you)\b/i.test(q)) {
       return 'greeting';
+    }
+
+    // High-priority candidate project inquiries (ALWAYS PERSONAL MODE, NEVER THEORETICAL TECHNICAL MODE)
+    // e.g. "tell me about your rag project", "tell me about any of your rag project", "what did you build with docker"
+    const personalProjectTriggers = [
+      /\b(your|any of your|one of your|you built|you developed|you created|you worked on)\s+([a-z0-9_-]+\s+)*(project|app|application|system|model|work|experience|repo|pipeline)\b/i,
+      /^(tell me about|talk about|walk me through|what is|can you describe|have you built|have you worked on)\s+(a |an |any |your )?([a-z0-9_-]+\s+)*(project|app|pipeline|system|model)\b/i,
+      /\b(in your project|in your work|on your resume|in your experience)\b/i,
+    ];
+    for (const pat of personalProjectTriggers) {
+      if (pat.test(q)) return 'personal';
     }
 
     // Strong personal-mode signals
@@ -410,6 +423,7 @@ UNIVERSAL RULES (apply across all modes):
       'RESOLVE 3U CubeSat (ESP32 OBC, Raspberry Pi 5, bladeRF SDR)',
       'Autonomous Self-Balancing Robot (ESP32, MPU6050, PID & Lead-Lag)',
       'AI Automatic Modulation Classifier (1D ResNet, RadioML I/Q)',
+      'Project.Bible-Ai (Python, FastAPI, RAG, Semantic Search, TypeScript, Next.js)',
       'Futuristic AI Tic-Tac-Toe (Next.js, TypeScript, Minimax Algorithm with Alpha-Beta pruning)',
       '3D Dino Game (Three.js, WebGL endless runner, 60 FPS, 3D AABB collision detection)',
       'Handsign Detection Project (OpenCV, Google MediaPipe 21-point landmark tracking)',
