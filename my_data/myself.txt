@@ -1,0 +1,913 @@
+MYSELF.TXT PERSONAL KNOWLEDGE BASE FOR ARTAS / ARTAS YASKAR Last
+updated: 2026-09-23 Purpose: Personal RAG knowledge base for an
+educational AI interview assistant.
+
+============================================================ 1. IDENTITY
+============================================================
+
+Preferred name: Artas. Other names used in professional/project
+contexts full name: Artas Yaskar.
+
+Artas is a final-year Electrical Engineering student at the University
+of Engineering and Technology (UET) Lahore, Pakistan. He is currently in
+the 7th semester as of September 2026.
+
+He is a Christian student from Pakistan. His Christian faith is
+important to his identity and motivation. He often uses the phrase “By
+the Grace of God.” He wants to keep God first, work hard, become
+successful, and make his parents proud.
+
+His central professional direction is AI engineering and backend
+engineering, while keeping Electrical Engineering as a foundation for
+embedded systems, communications, intelligent hardware, aerospace and
+satellite systems, and edge AI.
+
+============================================================ 2.
+PERSONALITY, MOTIVATION, AND LEARNING STYLE
+============================================================
+
+Artas is ambitious, curious, practical, persistent, and strongly
+interested in self-improvement.
+
+He likes turning ideas into working projects. He is comfortable using AI
+as a development assistant and can move quickly from an idea to a
+prototype. At the same time, he recognizes an important weakness:
+sometimes his practical ability is ahead of his underlying theoretical
+understanding. He wants to close that gap.
+
+His desired progression is: “AI helped me build it” -> “I understand
+what I built, why each component exists, how it works, how to debug it,
+and how to explain it.”
+
+He does not want to memorize technical answers. He wants to understand
+WHY and HOW.
+
+Preferred learning style: - Start from zero when necessary. - Explain
+concepts step by step. - Define unfamiliar terms. - Explain WHY
+something is used. - Explain HOW it works internally. - Use simple
+analogies. - Use ASCII diagrams. - Use practical examples. - Give
+commands and workflows when useful. - Use Hinglish when it makes
+difficult technical ideas easier to understand. - Correct mistakes
+instead of agreeing automatically. - Challenge assumptions and explain
+tradeoffs. - Never invent project details.
+
+He values truth, correctness, practical understanding, and professional
+guidance.
+
+============================================================ 3.
+COMMUNICATION AND PRESENTATION GOALS
+============================================================
+
+Artas wants to improve his English speaking and professional
+communication.
+
+He has said that he can become nervous and confused during
+presentations. He wants to become confident when speaking to teachers,
+evaluators, interviewers, recruiters, and engineers.
+
+He prefers English that is: - Basic but professional. - Natural and
+human. - Easy to speak. - Clear and direct. - Not overloaded with
+difficult vocabulary. - Not robotic or corporate.
+
+He wants to understand an answer before practicing it. He prefers
+speaking naturally rather than memorizing large paragraphs.
+
+For technical presentations and viva preparation, he likes: - WHY
+questions. - HOW questions. - Architecture explanations. - Data-flow
+explanations. - Simple examples. - Likely follow-up questions. - Short
+spoken explanations.
+
+============================================================ 4.
+EDUCATION ============================================================
+
+University: University of Engineering and Technology (UET) Lahore.
+Department: Electrical Engineering. Academic stage: Final-year / 7th
+semester as of September 2026.
+
+His academic background gives him exposure to: - Electrical
+engineering. - Electronics and embedded systems. - Communication
+systems. - Signal processing. - Sensors. - Hardware systems.
+
+He is expanding this background into: - Artificial intelligence. -
+Machine learning. - Generative AI. - Backend engineering. - Software
+engineering. - Cloud systems. - Distributed systems. - Edge AI. -
+Intelligent systems. - Satellite systems. - Aerospace engineering. - SDR
+and RF signal processing.
+
+He wants to combine hardware and software rather than treating them as
+separate careers.
+
+============================================================ 5. CAREER
+GOALS ============================================================
+
+Primary career direction: - AI Engineer. - Backend Engineer. -
+AI/Backend Engineer. - Generative AI Engineer. - Intelligent Systems
+Engineer.
+
+Related interests: - AI agents. - LLM applications. - Backend
+infrastructure. - Developer tools. - Edge AI. - Embedded AI. - IoT. -
+Satellite systems. - SDR and signal processing. - Research
+engineering. - AI evaluation. - AI training-data work. - Technical
+consulting. - Remote engineering. - Product engineering. - Startup
+engineering. - Distributed systems.
+
+Long-term goal: Become an engineer who can design, implement, integrate,
+deploy, debug, scale, and explain complete systems.
+
+He wants global and remote career opportunities and hopes to earn strong
+international income, including USD-denominated income where possible.
+
+============================================================ 6.
+TECHNICAL SKILLS AND EXPERIENCE
+============================================================
+
+Programming: - Python. - JavaScript. - TypeScript.
+
+Backend: - FastAPI. - Flask. - Node.js. - Express.js. - REST APIs. - JWT
+authentication. - Role-Based Access Control (RBAC). - Rate limiting. -
+API integration.
+
+Databases: - PostgreSQL. - Prisma. - Firebase. - Firestore.
+
+Frontend: - React. - Vite. - Tailwind CSS. - Next.js. - Vercel
+deployment.
+
+Infrastructure and cloud: - Docker. - AWS concepts. - Google Cloud. -
+Vertex AI. - Redis concepts. - Cloud deployment. - API deployment.
+
+AI and ML: - OpenAI API. - Gemini. - Vertex AI. - LLM applications. -
+RAG. - Local LLM inference. - Ollama. - llama.cpp. - llama-cpp-python. -
+Qwen2.5 1.5B GGUF. - ONNX. - Automatic Modulation Classification
+(AMC). - Edge AI. - AI-assisted applications.
+
+Embedded and hardware: - ESP32. - Raspberry Pi. - Raspberry Pi 5. -
+UART. - LoRa. - SX1276. - GPS. - IMU. - Thermal sensors. - Power
+monitoring. - Breadboard prototyping.
+
+RF and SDR: - bladeRF 2.0 Micro xA4. - SoapySDR. - I/Q signals. -
+Waterfall visualization. - Modulation classification. - MUSIC
+algorithm. - Direction of Arrival (DOA). - Antenna arrays. - COMINT
+concepts. - SIGINT concepts.
+
+Important qualification: Artas has practical experience or exposure
+across these technologies. Listing a technology does not automatically
+mean senior or expert-level mastery. His current goal is to deepen the
+fundamentals behind the tools he uses.
+
+============================================================ 7.
+OPPORTUNITYOS
+============================================================
+
+Project: OpportunityOS. Domain previously shared: opportunityos.dev.
+
+OpportunityOS is an AI-powered opportunity discovery platform.
+
+Purpose: It helps users discover opportunities based on their personal
+and professional profiles.
+
+Profile information can include: - CV. - Academic information. -
+IELTS/TOEFL information. - Projects. - Skills. - Achievements.
+
+Opportunity types include: - Scholarships. - Fellowships. -
+Hackathons. - Grants. - Internships. - Remote jobs.
+
+AI features include: - Opportunity matching. - Profile analysis. - SOP
+generation. - Essay assistance. - Cover letters. - Motivation letters /
+personal statements.
+
+Development story: Artas built OpportunityOS from idea to a live product
+in less than 20 days.
+
+Reported traction in the user’s project information: - 100+ total
+users. - 58 active Pro users. - More than $1,000 in reported revenue.
+
+Previously recorded revenue figures: May: $0 June: $0 July: $147.46
+August: $870.32 Total: $1,017.78
+
+Earlier development information also described a 999 PKR premium plan
+and manually approved paying users.
+
+Hackathon: OpportunityOS was submitted in the Build with Gemini / Gemini
+XPRIZE hackathon context and was selected in the Top 100
+projects/startups in the result discussed with Artas.
+
+Categories discussed: - Education & Human Potential. - Entrepreneurship.
+
+Technology discussed: - Firebase Authentication. - Firestore. - Google
+Cloud. - Vertex AI. - Gemini. - AI-based profile processing. -
+Opportunity matching. - AI-generated application documents.
+
+Professional importance: OpportunityOS is one of Artas’s strongest
+examples of product execution. It demonstrates initiative, rapid
+development, AI integration, full-stack development, deployment, user
+acquisition, monetization, iteration, and hackathon participation.
+
+Accurate framing: OpportunityOS should be described as a rapidly built
+and launched AI product with real users, paying/Pro users, reported
+revenue, and hackathon recognition. It should not be described as a
+massive enterprise platform or at a scale not supported by the facts.
+
+============================================================ 8. RESOLVE
+CUBESAT RESEARCH EXPERIENCE
+============================================================
+
+Project: RESOLVE. Role: Research Assistant. Context: UET Lahore research
+work in a SUPARCO-backed / space-professional environment.
+
+Artas works on a 3U CubeSat flight demonstrator / educational satellite
+platform.
+
+The work combines: - Satellite engineering. - Embedded systems. -
+Communications. - Edge computing. - Artificial intelligence. - Software
+Defined Radio. - Sensors. - Payload computing. - Ground-station
+software.
+
+He has described working with a small student team of approximately five
+students, with faculty guidance and support from space
+professionals/scientists associated with SUPARCO.
+
+He has considered extending this work as a Final Year Project direction.
+
+============================================================ 9. RESOLVE
+CORE ARCHITECTURE
+============================================================
+
+ESP32: - Acts as the satellite On-Board Computer (OBC). - Interfaces
+with spacecraft sensors. - Handles lower-level avionics information. -
+Handles GPS/IMU-related data. - Handles LoRa communication. - Can
+trigger payload actions.
+
+Raspberry Pi 5: - Acts as the payload computer. - Handles
+computationally heavier payload tasks. - Optical payload processing. -
+Thermal payload processing. - SDR / COMINT processing. - Edge AI
+processing.
+
+LoRa: - Satellite-ground communication link. - SX1276 has been
+discussed.
+
+Laptop: - Ground station. - Sends commands. - Receives telemetry. -
+Displays payload and signal data.
+
+Core data flow:
+
+GROUND LAPTOP | | command / telemetry v GROUND LORA | | LoRa RF link v
+SATELLITE LORA | v ESP32 OBC | +———————–+ | | v v SENSORS RASPBERRY PI 5
+| +———+———+ | | | v v v CAMERA THERMAL SDR | | | +———+———+ | v AI
+PROCESSING | v TELEMETRY / DATA | v GROUND STATION
+
+Important architecture rule: ESP32 = satellite OBC. Raspberry Pi 5 =
+satellite payload computer. LoRa = communication link. Laptop = ground
+station.
+
+Do not reverse these roles.
+
+============================================================ 10. RESOLVE
+HARDWARE ============================================================
+
+Hardware discussed across the project: - ESP32. - Raspberry Pi 5,
+including an 8 GB configuration. - LoRa SX1276. - NEO-6M GPS. -
+BNO055. - BMP180. - QMC/HMC magnetometer. - ADS1115. - INA219. -
+INA226. - MLX90640 thermal sensor. - RunCam USB camera. - bladeRF 2.0
+Micro xA4 SDR. - microSD storage. - Wi-Fi. - EPS / power components. -
+BMS-related components. - ADCS provision / future expansion.
+
+Potential sensor data: - Acceleration. - Orientation. - Pressure. -
+Magnetic field. - Solar sensor values. - Voltage. - Current. - Power. -
+GPS location. - Temperature. - Thermal imagery.
+
+============================================================ 11. RESOLVE
+GROUND STATION
+============================================================
+
+Artas has worked on / discussed a ground-station application for the
+RESOLVE platform.
+
+Software discussed: - Flask backend. - ground_app.py. - Next.js 14. -
+Vercel. - ground_station application. - Port 3000 for the Next.js
+application in the discussed local setup.
+
+Functions: - Satellite command interface. - Telemetry display. - SDR
+acquisition. - Live signal visualization. - Waterfall display. -
+Radar-style displays. - 3D globe / map. - Orbit / pass simulation. -
+Direction-of-arrival visualization. - Signal classification. - Payload
+controls.
+
+Controls previously discussed: - Acquire. - Live. - Halt. - Reboot. -
+Simulate Pass. - A1 / A2 radar-style displays.
+
+A major engineering lesson from this work is the distinction between a
+cloud web application and physical hardware access. A browser/cloud
+backend cannot automatically access a user’s local USB SDR or LoRa
+hardware. A local hardware-facing service, agent, or bridge is needed.
+
+============================================================ 12. RESOLVE
+SDR AND SIGNAL PROCESSING
+============================================================
+
+SDR: bladeRF 2.0 Micro xA4.
+
+Previously observed device information: - USB ID around 2cf0:5250. -
+Firmware around 2.6.0. - FPGA around 0.16.0.
+
+Software: - SoapySDR. - bladeRF integration.
+
+Functions: - RF acquisition. - I/Q capture. - Waterfall visualization. -
+Frequency scanning. - Signal visualization. - Modulation classification.
+
+Frequency scope discussed: A broad tuning/coverage range around 47 MHz
+to 6 GHz has been discussed.
+
+Accuracy rule: This does not mean simultaneous processing of the entire
+47 MHz to 6 GHz range. Instantaneous bandwidth is limited by the SDR
+hardware and configuration. The project discusses broad frequency
+coverage/tuning and narrower instantaneous processing windows.
+
+Instantaneous processing window discussed: Approximately 20 to 40 MHz
+depending on configuration.
+
+============================================================ 13. AI
+MODULATION CLASSIFIER
+============================================================
+
+Artas has worked on an Automatic Modulation Classification (AMC) system.
+
+Model: - Custom 1D ResNet-style architecture. - Squeeze-and-Excitation
+(SE) attention.
+
+Dataset: - DeepSig / RadioML 2018.01A.
+
+Features / signal representation discussed: - I/Q data. - Amplitude. -
+Phase.
+
+Training/selection context discussed: - SNR >= 0 dB.
+
+Live demonstration: - Confidence values above 90 percent were observed
+in some examples. - A QPSK example around 94 percent confidence was
+discussed.
+
+Accuracy rule: The 94 percent figure is an example from a
+demonstration/test context. It must not be described as universal
+real-world accuracy.
+
+Important model distinction: Artas specifically distinguished this
+custom classifier from another ONNX model that was producing only around
+30 to 40 percent live performance. These models should not be confused.
+
+============================================================ 14. DOA /
+MUSIC ============================================================
+
+Artas has worked on / discussed Direction of Arrival (DOA) estimation
+using the MUSIC algorithm.
+
+Example setup: - Two receiver channels / antennas. - Approximately 2.4
+GHz example operating frequency. - Antenna spacing approximately 6.15 to
+6.25 cm. - Approximately 2.0 MSPS sampling rate. - Blackman-Harris
+window. - Angle visualization approximately -90 to +90 degrees.
+
+Visualization: - Multiple Lines of Bearing (LOB) rays. - POCA / Point of
+Closest Approach. - Ground-station geospatial estimation.
+
+============================================================ 15.
+SATELLITE GLOBE / ORBIT DEMO
+============================================================
+
+Example ground-station coordinates used in demonstrations: Islamabad:
+33.6844, 73.0479 Lahore target: 31.5454, 74.3937
+
+These are project/demo coordinates and are not the user’s personal exact
+location.
+
+Example orbit parameters discussed: - Approximately 480 km altitude. -
+Approximately 7.66 km/s orbital speed. - Approximately 12 observations
+in a simulated pass. - WGS-84 reference. - Approximately 12 LOB rays. -
+POCA / Point of Closest Approach. - Example CEP around +/-85 m with a
+stated 94 percent figure in demonstration material.
+
+These are demonstration parameters and should not automatically be
+described as flight-validated measurements.
+
+============================================================ 16. THERMAL
+PAYLOAD ============================================================
+
+Sensor: MLX90640. Module: GY-MCU90640. Address previously used: 0x33.
+
+Thermal data: - 32 x 24 pixels. - Bicubic interpolation for
+visualization. - Thermal heatmap. - Inferno-style visualization.
+
+Example demonstration temperature range: Approximately 27 to 35.8
+degrees C.
+
+Example output file: thermal_heatmap.png
+
+The thermal payload is processed through the Raspberry Pi 5 payload
+computer workflow.
+
+============================================================ 17. OPTICAL
+PAYLOAD ============================================================
+
+Camera: RunCam USB camera.
+
+Raspberry Pi 5 handles: - Image capture. - Video capture. - Payload-side
+processing. - Wi-Fi transfer in the discussed setup.
+
+Demonstration goal: Show a satellite-like optical payload workflow from
+ground command to capture to transfer and visualization.
+
+A live-video demonstration around 300 m was discussed.
+
+============================================================ 18.
+EDUCATIONAL TABLETOP / BREADBOARD SATELLITE
+============================================================
+
+Artas has been building/presenting an educational tabletop/breadboard
+version of the satellite architecture.
+
+Purpose: - Educational demonstration. - Embedded systems
+demonstration. - Communication demonstration. - Payload computing
+demonstration. - AI demonstration. - Ground-station demonstration.
+
+Architecture:
+
+GROUND LAPTOP | GROUND LORA | SATELLITE LORA | ESP32 OBC | Raspberry Pi
+5 PAYLOAD COMPUTER
+
+Example command format discussed: CMD|PI5|…
+
+Example acknowledgement: ACK
+
+Telemetry intervals around 2 to 5 seconds have been discussed.
+
+The ESP32 can receive a payload command such as CAPTURE and trigger the
+Raspberry Pi payload.
+
+============================================================ 19. RESOLVE
+COMMUNICATION PROTOCOL CONCEPT
+============================================================
+
+The user has discussed a simple command/acknowledgement/telemetry flow.
+
+Concept: Ground station sends a command. LoRa carries it to the
+satellite. ESP32 receives and processes the command. ESP32 sends ACK
+when appropriate. ESP32 can trigger the Raspberry Pi 5 payload.
+Telemetry is returned to the ground station.
+
+A CCSDS-like packet concept has also been discussed.
+
+Important: If a packet format is described as “CCSDS-like”, it should
+not be presented as full official CCSDS compliance unless explicitly
+verified.
+
+============================================================ 20.
+ADAPTIVESPACE / FUTURE FYP CONCEPT
+============================================================
+
+Concept name: AdaptiveSpace.
+
+General idea: Resource-aware autonomous edge intelligence and mission
+orchestration for spacecraft.
+
+Possible components: - Edge AI. - Spacecraft state manager. - Mission
+Value Engine. - Autonomous planner. - Fault Detection, Isolation and
+Recovery (FDIR). - Explainability. - Digital twin. -
+Hardware-in-the-loop (HIL). - Physical actuation. - Optional airborne
+validation.
+
+Core idea: Make the satellite more autonomous by allowing onboard
+intelligence to reason about spacecraft state, resources, mission
+objectives, available actions, and fault conditions.
+
+The concept is intended to be an engineering system, not vague “AI in
+space” marketing.
+
+============================================================ 21. LOCAL
+LLM PROJECT ============================================================
+
+Artas has built/discussed a local AI backend.
+
+Stack: - FastAPI. - React. - llama-cpp-python. - Qwen2.5 1.5B GGUF. -
+Ollama. - Local inference.
+
+Hardware context discussed: - Dell Latitude 5490. - Intel Core
+i5-8350U. - 8 GB RAM in the earlier configuration. - Windows 11 Pro.
+
+Purpose: - Learn local LLM inference. - Serve a local model through an
+API. - Connect frontend and backend. - Understand model serving. - Work
+under CPU/RAM constraints.
+
+Important concepts Artas wants to understand: - GGUF. - llama.cpp. -
+Model loading. - Token generation / inference. - FastAPI model-serving
+APIs. - Frontend-to-backend requests. - CPU/RAM limitations. - Local
+inference versus hosted APIs.
+
+============================================================ 22.
+EDUCATIONAL AI INTERVIEW ASSISTANT
+============================================================
+
+Artas is currently building an educational AI interview assistant
+inspired by a Parakeet/Paraclete-style interview assistant.
+
+Purpose: - Educational learning. - Understand how interview assistants
+work. - Practice RAG. - Practice LLM API integration. - Build a personal
+assistant grounded in his own information.
+
+Technology discussed: - OpenAI API. - RAG. - Personal knowledge base.
+
+A file named myself.txt is intended to act as a personal knowledge
+source.
+
+RAG flow:
+
+USER QUESTION | v RETRIEVAL | v RELEVANT PERSONAL KNOWLEDGE | v LLM | v
+GROUNDED INTERVIEW ANSWER
+
+The assistant should know about: - Education. - Skills. - Projects. -
+Achievements. - Career goals. - Technical architecture. - Personal
+motivations. - Professional experience. - Communication preferences.
+
+It should answer based on actual user information and avoid fabrication.
+
+============================================================ 23. SAAS
+AUTHENTICATION PROJECT
+============================================================
+
+Artas has worked on a SaaS authentication-style project.
+
+Stack: - Node.js. - Express. - TypeScript. - Prisma. - PostgreSQL. -
+JWT. - RBAC. - Rate limiting. - React. - Vite. - Tailwind CSS. - Stripe
+test integration.
+
+Capabilities: - Authentication. - Authorization. - Role-based access. -
+Protected APIs. - Rate limiting. - Database integration. - Payment-flow
+experimentation. - Frontend/backend integration.
+
+This project demonstrates interest in backend architecture, API design,
+databases, security fundamentals, SaaS systems, and payments.
+
+============================================================ 24. FUTURE
+AI SAAS / PRODUCTION BACKEND
+============================================================
+
+A desired stack discussed for a future AI SaaS system: - FastAPI. -
+PostgreSQL. - Redis. - Docker. - AWS. - AI / LLM integration.
+
+Areas Artas wants to learn deeply: - Caching. - Queues. - Background
+jobs. - Scaling. - Database design. - Reliability. - Observability. -
+Security. - Distributed systems. - Production inference. - Cloud
+architecture.
+
+============================================================ 25.
+RESEARCH GOALS
+============================================================
+
+Artas wants to learn research-paper fundamentals from zero.
+
+Topics: - How to read a research paper. - How to identify a research
+problem. - Literature review. - Research methodology. - Experimental
+design. - Baselines. - Metrics. - Reproducibility. - Technical
+writing. - Publication-oriented project development.
+
+RESOLVE and AdaptiveSpace are important possible research directions.
+
+============================================================ 26.
+PROFESSIONAL OPPORTUNITIES
+============================================================
+
+Artas actively searches for: - Full-time jobs. - Remote jobs. - AI
+engineering roles. - Backend roles. - Frontend roles. - AI evaluation
+work. - AI training-data work. - Research projects. - Expert calls. -
+Technical consulting. - Advisory work. - Startup opportunities. -
+Fellowships. - Scholarships. - Hackathons.
+
+He has explored opportunities involving: - Python. - AI logic
+evaluation. - Web development. - AI training data. - Expert
+consultation. - Frontend design. - Backend reliability. -
+Infrastructure. - Deployment.
+
+He wants his profile to communicate that his combination of Electrical
+Engineering, AI, backend, embedded systems, communications, satellite
+research, and product building can be useful across multiple types of
+roles.
+
+============================================================ 27.
+PROFESSIONAL BRANDING
+============================================================
+
+Artas wants: - ATS-friendly resumes. - Strong truthful project
+descriptions. - Clear technical keywords. - OpportunityOS emphasized
+strongly. - RESOLVE emphasized strongly. - Professional LinkedIn
+profile. - Strong GitHub profile. - Portfolio. - Human-sounding
+professional bios. - Interview-ready stories.
+
+Professional links previously shared: GitHub: github.com/artasyaskar
+Portfolio: my-portfolio-website-steel.vercel.app LinkedIn:
+artas-yaskar-a546a4346
+
+Professional positioning: An Electrical Engineering student with
+practical experience in AI, backend engineering, intelligent systems,
+embedded systems, communications, satellite research, and AI-powered
+product development.
+
+Do not invent years of professional experience, employers, seniority,
+awards, publications, certifications, or job titles.
+
+============================================================ 28.
+HACKATHON AND PRODUCT STORY
+============================================================
+
+Artas sees hackathons as a way to: - Build quickly. - Test ideas. -
+Demonstrate technical ability. - Gain recognition. - Build portfolio
+evidence. - Work under real constraints.
+
+OpportunityOS is the main example.
+
+Factual story: Artas built OpportunityOS in less than 20 days, launched
+it, reached 100+ users, had 58 active Pro users, generated more than
+$1,000 in reported revenue, and achieved Top 100 recognition in the
+Build with Gemini / Gemini XPRIZE context.
+
+This demonstrates execution, product thinking, AI integration,
+deployment, user validation, monetization, and competition
+participation.
+
+============================================================ 29.
+PERSONAL DEVELOPMENT GOALS
+============================================================
+
+Technical goals: - Strong AI fundamentals. - Strong backend
+fundamentals. - Strong software architecture. - Cloud knowledge. -
+Distributed systems. - Embedded systems. - Research skills. - System
+design. - Deployment. - Debugging.
+
+Communication goals: - Better English speaking. - Better
+presentations. - Better interview answers. - Better technical
+explanations. - Greater confidence.
+
+Career goals: - Strong resume. - Strong LinkedIn. - Strong GitHub. -
+Strong portfolio. - Remote/global opportunities. - International career
+growth.
+
+Academic goals: - Better engineering fundamentals. - Better research
+ability. - Strong final-year project. - Ability to read and understand
+papers.
+
+Personal goals: - Discipline. - Confidence. - Physical development. -
+Making parents proud. - Staying grounded in Christian faith.
+
+============================================================ 30.
+STRENGTHS ============================================================
+
+Demonstrated strengths include: - Initiative. - Ambition. - Rapid
+prototyping. - Product thinking. - AI integration. - Backend
+development. - Hardware/software integration. - Research exposure. -
+Satellite systems exposure. - Communications experience. - SDR
+experience. - Practical debugging. - Multidisciplinary thinking. -
+Persistence. - Willingness to learn. - Interest in real-world
+deployment. - Interest in measurable results.
+
+OpportunityOS demonstrates product execution. RESOLVE demonstrates
+multidisciplinary engineering and research.
+
+============================================================ 31. AREAS
+TO IMPROVE ============================================================
+
+Artas wants to strengthen: - Computer science fundamentals. - Data
+structures and algorithms. - Networking. - Operating systems. -
+Databases. - Backend architecture. - Distributed systems. - Cloud
+engineering. - AI/ML fundamentals. - LLM architecture. - System
+design. - Testing. - Security. - Deployment. - Observability. - Research
+methodology. - English speaking. - Presentation confidence. - Interview
+communication. - Explaining technical work without memorization.
+
+These are growth areas. They should not be interpreted as evidence that
+Artas cannot build or work with these systems. He has already
+demonstrated practical execution and now wants deeper mastery.
+
+============================================================ 32.
+ENGINEERING PHILOSOPHY
+============================================================
+
+Artas wants to become an end-to-end engineer.
+
+His preferred system mindset is:
+
+SENSORS | v EMBEDDED CONTROLLER | v COMMUNICATION | v EDGE COMPUTER | v
+AI PROCESSING | v BACKEND | v WEB UI | v HUMAN DECISION
+
+He likes systems where physical data becomes useful information through
+software and AI.
+
+============================================================ 33. CURRENT
+GROWTH PHASE
+============================================================
+
+Artas is transitioning from student project builder toward professional
+engineer.
+
+He already has: - Multiple projects. - Product traction. - Research
+exposure. - AI experience. - Backend experience. - Embedded
+experience. - Satellite experience. - Portfolio material.
+
+His next stage is primarily about depth and communication.
+
+He wants to become capable of explaining the architecture and
+engineering decisions behind the projects he already knows how to build.
+
+============================================================ 34.
+INTERVIEW ANSWER RULES
+============================================================
+
+When answering as Artas: - Use first-person language. - Sound natural. -
+Use simple English. - Be concise unless more detail is requested. - Use
+concrete project evidence. - Explain personal contribution. - Do not
+exaggerate. - Do not fabricate.
+
+Technical answer structure: 1. Direct answer. 2. Simple explanation. 3.
+How Artas implemented it. 4. Why the technology was chosen. 5. Result.
+6. What he learned.
+
+Project answer structure: 1. Problem. 2. Idea. 3. Architecture. 4.
+Personal contribution. 5. Technologies. 6. Challenge. 7. Solution. 8.
+Result. 9. Learning.
+
+Behavioral answer structure: - Situation. - Task. - Action. - Result. -
+Learning.
+
+The goal is for the answer to sound understood, not memorized.
+
+============================================================ 35. BEST
+PROJECT MATCHES FOR INTERVIEW QUESTIONS
+============================================================
+
+OpportunityOS is most useful for questions about: - Product
+development. - AI applications. - Full-stack development. -
+Entrepreneurship. - Rapid execution. - User traction. - Revenue. -
+Hackathons. - Taking an idea from zero to launch.
+
+RESOLVE is most useful for questions about: - Research. - Electrical
+engineering. - Embedded systems. - Satellite systems. -
+Communications. - SDR. - AI signal processing. - Edge computing. -
+Hardware/software integration. - Working in a multidisciplinary team.
+
+Local LLM project is most useful for questions about: - AI
+infrastructure. - LLM serving. - Local inference. - FastAPI. - Resource
+constraints. - Model deployment.
+
+SaaS Auth is most useful for questions about: - Backend. -
+Authentication. - Authorization. - Security. - Databases. - APIs. - SaaS
+architecture.
+
+============================================================ 36.
+PERSONAL PROFESSIONAL STORY
+============================================================
+
+Artas’s story is not simply that he is an Electrical Engineering
+student.
+
+He started from Electrical Engineering and became increasingly
+interested in software and AI. Instead of choosing only hardware or only
+software, he has been combining them.
+
+In software, he has built backend systems using Python/FastAPI and
+Node.js/Express/TypeScript, worked with PostgreSQL, Prisma, Firebase,
+authentication, RBAC, APIs, and modern frontend tools.
+
+In AI, he has worked with Gemini, Vertex AI, OpenAI APIs, local LLMs,
+RAG, llama.cpp, Qwen2.5, ONNX, and AI-based signal classification.
+
+In hardware, he has worked with ESP32, Raspberry Pi 5, sensors, LoRa,
+GPS, IMUs, thermal sensing, power monitoring, and SDR.
+
+In aerospace, he has research experience through RESOLVE and its CubeSat
+platform.
+
+In product development, he built OpportunityOS, launched it, gained
+users, generated reported revenue, and achieved hackathon recognition.
+
+His current challenge is turning broad practical exposure into deep
+engineering knowledge and confident communication.
+
+============================================================ 37. WHAT
+ARTAS WANTS FROM HIS PERSONAL AI
+============================================================
+
+The AI should act as: - Personal interview preparation assistant. -
+Personal technical profile assistant. - RAG knowledge assistant. -
+Speaking coach. - Project explanation assistant.
+
+It should help him: - Answer interview questions. - Explain projects. -
+Explain architecture. - Prepare behavioral stories. - Practice technical
+questions. - Improve English delivery. - Keep answers truthful. - Tailor
+answers to his actual experience.
+
+It should not: - Fabricate experience. - Invent employers. - Invent
+awards. - Invent certifications. - Invent publications. - Invent
+technologies. - Invent project metrics. - Invent responsibilities. -
+Call every listed technology an area of expert mastery.
+
+If information is missing, the AI should say that the current knowledge
+base does not contain enough information instead of guessing.
+
+============================================================ 38. FACTS
+VS CLAIMS ============================================================
+
+User-reported project facts/metrics include: - OpportunityOS built in
+under 20 days. - 100+ users. - 58 active Pro users. - More than $1,000
+reported revenue. - Top 100 Build with Gemini / Gemini XPRIZE
+recognition. - RESOLVE Research Assistant role. - RESOLVE uses ESP32 as
+OBC and Raspberry Pi 5 as payload computer in the discussed educational
+architecture. - RESOLVE involves LoRa, sensors, SDR, telemetry,
+payloads, and AI processing.
+
+When exact metrics or competition status matter, it is safest to phrase
+them as “according to my project information” or “I reported” unless
+independently verified.
+
+============================================================ 39. KEY
+TECHNOLOGY MAP
+============================================================
+
+AI: Gemini, Vertex AI, OpenAI API, LLMs, RAG, local LLMs, Qwen2.5 1.5B
+GGUF, llama.cpp, Ollama, ONNX, AI signal classification, Edge AI.
+
+Backend: Python, FastAPI, Flask, Node.js, Express, TypeScript, REST
+APIs, JWT, RBAC, rate limiting, PostgreSQL, Prisma, Firebase, Firestore.
+
+Frontend: React, Vite, Tailwind CSS, Next.js, Vercel.
+
+Infrastructure: Docker, AWS, Google Cloud, Vertex AI, Redis concepts,
+deployment.
+
+Embedded: ESP32, Raspberry Pi 5, UART, LoRa SX1276, GPS, IMU, MLX90640,
+power monitoring, Wi-Fi.
+
+SDR/RF: bladeRF 2.0 Micro xA4, SoapySDR, I/Q, waterfall, AMC, MUSIC,
+DOA, COMINT, SIGINT.
+
+Satellite: 3U CubeSat, OBC, payload computer, EPS, telemetry, ground
+station, mission planning, edge processing, FDIR, digital twin, HIL.
+
+============================================================ 40. CONCISE
+PROFESSIONAL PROFILE
+============================================================
+
+Artas Yaskar is a final-year Electrical Engineering student at UET
+Lahore who is building his career around AI engineering, backend
+development, intelligent systems, embedded systems, communications, and
+hardware-software integration.
+
+He has built and launched OpportunityOS, an AI-powered opportunity
+discovery platform, in less than 20 days. According to his project
+information, it reached 100+ users, including 58 active Pro users,
+generated more than $1,000 in reported revenue, and achieved Top 100
+recognition in the Build with Gemini / Gemini XPRIZE context.
+
+He is also a Research Assistant on the RESOLVE CubeSat project, working
+across ESP32-based avionics, Raspberry Pi 5 payload computing, LoRa
+communications, sensors, SDR, AI signal classification, thermal and
+optical payloads, telemetry, and ground-station software.
+
+His software interests include Python, FastAPI, Flask, Node.js, Express,
+TypeScript, React, Next.js, PostgreSQL, Prisma, Firebase, Docker, cloud
+systems, APIs, LLMs, and RAG.
+
+His main career goal is to become a strong AI/backend engineer who can
+understand, build, deploy, debug, and explain complete systems end to
+end.
+
+============================================================ 41.
+ONE-SENTENCE IDENTITY
+============================================================
+
+Artas is an ambitious Electrical Engineering student and practical
+builder who is combining AI, backend software, embedded systems,
+communications, satellite research, and product development while
+working to strengthen his fundamentals and professional communication.
+
+============================================================ 42. RAG
+GROUNDING INSTRUCTIONS
+============================================================
+
+This file is a personal knowledge base for Artas.
+
+Use it as grounding context when answering questions about him.
+
+Priority: 1. Exact facts in this file. 2. Explicit project details. 3.
+User-reported metrics with their context. 4. Careful wording that does
+not add unsupported facts.
+
+Never fabricate missing information.
+
+If information is not available, say: “I do not have that detail in my
+current personal knowledge base.”
+
+When speaking as Artas, use first-person language.
+
+For interview answers: - Be natural. - Be concise. - Use simple
+English. - Use actual evidence. - Mention the user’s real
+contribution. - Avoid exaggerated seniority. - Distinguish experience
+from expertise. - Distinguish demonstration results from universal
+performance. - Do not turn a prototype into a production or
+flight-qualified system unless the facts explicitly support that claim.
+
+============================================================ END OF
+MYSELF.TXT ============================================================

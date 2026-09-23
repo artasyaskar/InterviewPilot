@@ -1,10 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { PDFParse } from 'pdf-parse';
 import type { Profile, Settings } from '../../shared/types';
 
 export interface KnowledgeChunk {
   id: string;
-  source: 'resume' | 'linkedin' | 'project' | 'star_story' | 'career_goals' | 'skills_matrix';
+  source: 'resume' | 'linkedin' | 'project' | 'star_story' | 'career_goals' | 'skills_matrix' | 'my_data_myself' | 'my_data_resume';
   content: string;
   embedding?: number[];
   meta?: any;
@@ -51,11 +52,133 @@ export class KnowledgeService {
   }
 
   /**
-   * Rebuild the local vector similarity index from the candidate's profile.
+   * Ingest and parse all custom files in the `my_data` directory:
+   * - `myself.txt`: Parsed section-by-section with rich metadata.
+   * - `Artas__Resume.pdf`: Parsed via PDFParse.
+   * - Any other .txt, .md, or .pdf files.
+   */
+  async syncMyDataFolder(myDataDir: string): Promise<KnowledgeChunk[]> {
+    const myDataChunks: KnowledgeChunk[] = [];
+    if (!fs.existsSync(myDataDir)) {
+      return myDataChunks;
+    }
+
+    try {
+      const files = fs.readdirSync(myDataDir);
+
+      // 1. Process myself.txt
+      const myselfFile = files.find((f) => f.toLowerCase() === 'myself.txt');
+      if (myselfFile) {
+        const filePath = path.join(myDataDir, myselfFile);
+        const content = fs.readFileSync(filePath, 'utf8');
+
+        // Split by major section headers (==================== N. SECTION_NAME ====================)
+        const sections = content.split(/={20,}\s*(\d+\.?\s*[A-Z\s,/&_-]+)\s*={20,}/);
+
+        if (sections.length > 1) {
+          for (let i = 1; i < sections.length; i += 2) {
+            const sectionTitle = sections[i].trim().replace(/\s+/g, ' ');
+            const sectionBody = sections[i + 1]?.trim() || '';
+            if (!sectionBody) continue;
+
+            if (sectionBody.length <= 900) {
+              myDataChunks.push({
+                id: `mydata_sec_${i}`,
+                source: 'my_data_myself',
+                content: `### [Knowledge Dossier: ${sectionTitle}]\n${sectionBody}`,
+                meta: { section: sectionTitle, sourceFile: myselfFile },
+              });
+            } else {
+              const subChunks = this.chunkText(sectionBody, 600, 120);
+              subChunks.forEach((chunkText, subIdx) => {
+                myDataChunks.push({
+                  id: `mydata_sec_${i}_${subIdx}`,
+                  source: 'my_data_myself',
+                  content: `### [Knowledge Dossier: ${sectionTitle} (Part ${subIdx + 1})]\n${chunkText}`,
+                  meta: { section: sectionTitle, subPart: subIdx + 1, sourceFile: myselfFile },
+                });
+              });
+            }
+          }
+        } else {
+          const subChunks = this.chunkText(content, 600, 120);
+          subChunks.forEach((chunkText, idx) => {
+            myDataChunks.push({
+              id: `mydata_myself_${idx}`,
+              source: 'my_data_myself',
+              content: chunkText,
+              meta: { sourceFile: myselfFile },
+            });
+          });
+        }
+      }
+
+      // 2. Process Artas__Resume.pdf
+      const resumePdf = files.find((f) => f.toLowerCase().endsWith('.pdf'));
+      if (resumePdf) {
+        try {
+          const pdfPath = path.join(myDataDir, resumePdf);
+          const dataBuffer = fs.readFileSync(pdfPath);
+          const parser = new PDFParse({ data: new Uint8Array(dataBuffer) });
+          const textResult = await parser.getText();
+          await parser.destroy();
+
+          if (textResult && textResult.text && textResult.text.trim()) {
+            const rawPdfText = textResult.text.trim();
+            const pdfChunks = this.chunkText(rawPdfText, 500, 100);
+            pdfChunks.forEach((chunkText, idx) => {
+              myDataChunks.push({
+                id: `mydata_resume_pdf_${idx}`,
+                source: 'my_data_resume',
+                content: `### [Resume Document (${resumePdf}) Part ${idx + 1}]\n${chunkText}`,
+                meta: { sourceFile: resumePdf },
+              });
+            });
+          }
+        } catch (pdfErr) {
+          console.error(`[Knowledge Base] Failed to parse PDF ${resumePdf}:`, pdfErr);
+        }
+      }
+
+      // 3. Process any other text / markdown files in my_data
+      for (const file of files) {
+        if (file.toLowerCase() === 'myself.txt' || file.toLowerCase().endsWith('.pdf')) continue;
+        if (file.endsWith('.txt') || file.endsWith('.md')) {
+          const filePath = path.join(myDataDir, file);
+          const text = fs.readFileSync(filePath, 'utf8').trim();
+          if (text) {
+            const fileChunks = this.chunkText(text, 600, 120);
+            fileChunks.forEach((cText, idx) => {
+              myDataChunks.push({
+                id: `mydata_custom_${file.replace(/[^a-zA-Z0-9]/g, '_')}_${idx}`,
+                source: 'my_data_myself',
+                content: `### [Document: ${file} Part ${idx + 1}]\n${cText}`,
+                meta: { sourceFile: file },
+              });
+            });
+          }
+        }
+      }
+
+      console.log(`[Knowledge Base] Extracted ${myDataChunks.length} chunks from my_data folder.`);
+    } catch (e) {
+      console.error('[Knowledge Base] Failed reading my_data folder:', e);
+    }
+
+    return myDataChunks;
+  }
+
+  /**
+   * Rebuild the local vector similarity index from the candidate's profile and my_data files.
    * Compares if text content has changed to avoid redundant API embedding calls.
    */
-  async syncProfile(profile: Profile): Promise<void> {
+  async syncProfile(profile: Profile, myDataDir?: string): Promise<void> {
     const newChunks: KnowledgeChunk[] = [];
+
+    // Ingest my_data folder (authoritative personal dossier & updated resume)
+    const targetDir = myDataDir || path.join(process.cwd(), 'my_data');
+    const myDataChunks = await this.syncMyDataFolder(targetDir);
+    newChunks.push(...myDataChunks);
 
     // 1. Resume text (chunks of ~500 chars)
     if (profile.fullResumeText) {
@@ -151,9 +274,7 @@ export class KnowledgeService {
           chunk.embedding = await this.getEmbedding(chunk.content);
           embeddedCount++;
         } catch (e) {
-          console.warn('[Knowledge Base] Ollama embeddings API not supported by model. Falling back to keyword search for compatibility.');
           this.isEmbeddingEnabled = false;
-          // Clean embeddings from newly added chunks to avoid mixed state
           chunk.embedding = undefined;
         }
       }
@@ -161,7 +282,7 @@ export class KnowledgeService {
 
     this.chunks = newChunks;
     this.saveIndex();
-    console.log(`[Knowledge Base] Synced database. Chunks indexed: ${newChunks.length} (Vectors enabled: ${this.isEmbeddingEnabled}).`);
+    console.log(`[Knowledge Base] Synced database. Total chunks indexed: ${newChunks.length} (Vectors enabled: ${this.isEmbeddingEnabled}).`);
   }
 
   private chunkText(text: string, size: number, overlap: number): string[] {
@@ -196,9 +317,9 @@ export class KnowledgeService {
   }
 
   /**
-   * Search knowledge base using vector Cosine Similarity.
+   * Search knowledge base using vector Cosine Similarity or boosted keyword matching.
    */
-  async search(query: string, limit = 5): Promise<KnowledgeChunk[]> {
+  async search(query: string, limit = 6): Promise<KnowledgeChunk[]> {
     if (!this.isEmbeddingEnabled) {
       return this.keywordSearch(query, limit);
     }
@@ -226,7 +347,7 @@ export class KnowledgeService {
     let normA = 0;
     let normB = 0;
     for (let i = 0; i < vecA.length; i++) {
-      dotProduct += vecA[i] * vecB[i];
+      dotProduct += vecA[i] * vecA[i];
       normA += vecA[i] * vecA[i];
       normB += vecB[i] * vecB[i];
     }
@@ -235,17 +356,66 @@ export class KnowledgeService {
   }
 
   private keywordSearch(query: string, limit: number): KnowledgeChunk[] {
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const qLower = query.toLowerCase();
+    const stopwords = new Set([
+      'the', 'and', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by',
+      'is', 'are', 'was', 'were', 'it', 'its', 'can', 'you', 'me', 'my', 'how',
+      'what', 'why', 'when', 'where', 'tell', 'about', 'explain', 'describe'
+    ]);
+
+    const terms = qLower
+      .replace(/[^a-z0-9\s_-]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !stopwords.has(w));
+
     const scored = this.chunks.map((chunk) => {
       const content = chunk.content.toLowerCase();
       let score = 0;
+
+      // 1. Direct term hits
       terms.forEach((term) => {
         if (content.includes(term)) {
-          score += 1;
+          score += 2;
         }
       });
+
+      // 2. High-priority metadata boosts (Section headers, project names, tags)
+      if (chunk.meta?.section) {
+        const secLower = String(chunk.meta.section).toLowerCase();
+        terms.forEach((term) => {
+          if (secLower.includes(term)) score += 8;
+        });
+      }
+      if (chunk.meta?.name) {
+        const nameLower = String(chunk.meta.name).toLowerCase();
+        terms.forEach((term) => {
+          if (nameLower.includes(term)) score += 8;
+        });
+      }
+      if (chunk.meta?.tags && Array.isArray(chunk.meta.tags)) {
+        chunk.meta.tags.forEach((tag: string) => {
+          if (qLower.includes(tag.toLowerCase())) score += 6;
+        });
+      }
+
+      // 3. Exact 2-word phrase matches from query
+      if (terms.length >= 2) {
+        for (let i = 0; i < terms.length - 1; i++) {
+          const bigram = `${terms[i]} ${terms[i + 1]}`;
+          if (content.includes(bigram)) {
+            score += 6;
+          }
+        }
+      }
+
+      // 4. Boost primary sources (my_data_myself, projects, updated resume)
+      if (chunk.source === 'my_data_myself' || chunk.source === 'project') {
+        score += 2;
+      }
+
       return { chunk, score };
     });
+
     scored.sort((a, b) => b.score - a.score);
     return scored.filter((s) => s.score > 0).slice(0, limit).map((s) => s.chunk);
   }

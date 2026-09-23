@@ -11,6 +11,7 @@
 
 import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import fs from 'fs';
+import path from 'path';
 import { PDFParse } from 'pdf-parse';
 import { createMainWindow } from './windows/mainWindow';
 import { OllamaService } from './services/ollamaService';
@@ -162,16 +163,17 @@ function registerIpcHandlers(): void {
 
       const profile = await storageService.getProfile();
       
-      // 2. Search local vector knowledge base
+      // 2. Multi-turn topic resolution & knowledge base retrieval
       const retrievalStartTime = Date.now();
-      const matches = await knowledgeService.search(prompt, 6);
+      const { searchQuery, activeTopic, isFollowUp } = contextBuilder.resolveQueryWithHistory(prompt, chatHistory);
+      const matches = await knowledgeService.search(searchQuery, 8);
       
       // 3. Detect intent and compile token-bounded targeted context
-      const intent = contextBuilder.detectIntent(prompt, profile);
-      const { contextString, chunksCount } = contextBuilder.buildContext(prompt, intent, profile, matches);
+      const intent = contextBuilder.detectIntent(searchQuery, profile);
+      const { contextString, chunksCount } = contextBuilder.buildContext(prompt, intent, profile, matches, activeTopic, isFollowUp);
       const retrievalTimeMs = Date.now() - retrievalStartTime;
 
-      console.log(`[AI] Intent: ${intent}. Retrieved: ${chunksCount} context chunks in ${retrievalTimeMs} ms.`);
+      console.log(`[AI] Intent: ${intent}. Topic: ${activeTopic || 'General'}. FollowUp: ${isFollowUp}. Retrieved: ${chunksCount} context chunks in ${retrievalTimeMs} ms.`);
 
       const settings = await storageService.getSettings();
       const { service, provider } = await getActiveAIService();
@@ -628,9 +630,10 @@ app.whenReady().then(async () => {
     const { service } = await getActiveAIService();
     const currentProfile = await storageService.getProfile();
     const currentSettings = await storageService.getSettings();
-    const matches = await knowledgeService.search(prompt, 6);
-    const intent = contextBuilder.detectIntent(prompt, currentProfile);
-    const { contextString } = contextBuilder.buildContext(prompt, intent, currentProfile, matches);
+    const { searchQuery, activeTopic, isFollowUp } = contextBuilder.resolveQueryWithHistory(prompt, chatHistory);
+    const matches = await knowledgeService.search(searchQuery, 8);
+    const intent = contextBuilder.detectIntent(searchQuery, currentProfile);
+    const { contextString } = contextBuilder.buildContext(prompt, intent, currentProfile, matches, activeTopic, isFollowUp);
 
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('ollama:start', prompt);
@@ -683,9 +686,10 @@ app.whenReady().then(async () => {
     : 'Ollama (local)';
   console.log(`[InterviewPilot] Active AI Provider: ${activeProvider}`);
 
-  // Sync knowledge base on startup
+  // Sync knowledge base on startup with candidate profile and my_data folder
   const profile = await storageService.getProfile();
-  knowledgeService.syncProfile(profile).catch((e) => {
+  const myDataPath = path.join(process.cwd(), 'my_data');
+  knowledgeService.syncProfile(profile, myDataPath).catch((e) => {
     console.error('[Knowledge Base] Startup sync failed:', e);
   });
 

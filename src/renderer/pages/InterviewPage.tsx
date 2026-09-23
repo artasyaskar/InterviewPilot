@@ -45,11 +45,17 @@ export default function InterviewPage() {
   // Save Q&A to history when AI finishes generating
   useEffect(() => {
     if (!ollama.isGenerating && ollama.suggestion && activeQuestion) {
-      setChatHistory((prev) => [
-        ...prev,
-        { role: 'user', content: activeQuestion },
-        { role: 'assistant', content: ollama.suggestion },
-      ]);
+      setChatHistory((prev) => {
+        // Prevent duplicate consecutive entries
+        if (prev.length >= 2 && prev[prev.length - 1].content === ollama.suggestion) {
+          return prev;
+        }
+        return [
+          ...prev,
+          { role: 'user', content: activeQuestion },
+          { role: 'assistant', content: ollama.suggestion },
+        ];
+      });
     }
   }, [ollama.isGenerating, ollama.suggestion, activeQuestion]);
 
@@ -312,8 +318,16 @@ export default function InterviewPage() {
             )}
           </div>
 
-          <div className="text-xs text-slate-400">
-            📱 Mobile Sync Active on <span className="text-emerald-400 font-mono">:3000</span>
+          <div className="flex items-center gap-3">
+            {chatHistory.length > 0 && (
+              <span className="text-[11px] text-purple-300 bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 rounded-full font-mono flex items-center gap-1.5 shadow-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-purple-400 animate-pulse" />
+                🧠 Context: {Math.floor(chatHistory.length / 2)} turns active
+              </span>
+            )}
+            <div className="text-xs text-slate-400">
+              📱 Mobile Sync Active on <span className="text-emerald-400 font-mono">:3000</span>
+            </div>
           </div>
         </div>
       </div>
