@@ -126,7 +126,7 @@ export class GroqKeyManager {
       const cooldownUntil = this.keyCooldowns.get(candidate) || 0;
 
       if (now >= cooldownUntil) {
-        this.currentIndex = idx;
+        this.currentIndex = (idx + 1) % this.keys.length;
         return candidate;
       }
     }
