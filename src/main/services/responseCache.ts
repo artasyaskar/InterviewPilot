@@ -71,6 +71,11 @@ export class ResponseCache {
     }
   }
 
+  /** Clear cached entries when starting a new conversation thread */
+  clear(): void {
+    this.cache = [];
+  }
+
   private cleanString(str: string): string {
     return str.trim().toLowerCase().replace(/[^a-z0-9\s]/g, '');
   }
