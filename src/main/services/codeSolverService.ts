@@ -1,18 +1,15 @@
 /**
- * InterviewPilot — Code Solver Service
+ * InterviewPilot — Screen-Aware Code Solver Service
  *
- * Technical AI service designed for live technical coding interviews.
- * Analyzes desktop screenshots (LeetCode, HackerRank, CodeSignal, IDEs, browser tabs)
- * using local OCR + High-Power Groq LLM, and generates:
- * 1. Spoken Candidate Pitch (what to say out loud to the interviewer in 30 seconds)
- * 2. Time & Space Complexity analysis
- * 3. Optimal, production-grade clean code in the requested language
- * 4. Step-by-step test case walkthrough & edge case considerations
+ * Consumes a verified `ScreenContextEnvelope` (VS Code editor text > Spatial WinRT OCR >
+ * optional Vision crop) and streams optimal, signature-matched solutions without running
+ * slow Tesseract.js CPU spikes. Falls back to Tesseract only when no ScreenContext exists.
  */
 
 import Tesseract from 'tesseract.js';
-import type { Settings, CodingSolution } from '../../shared/types';
+import type { Settings, CodingSolution, ScreenContextEnvelope } from '../../shared/types';
 import { groqKeyManager } from './groqKeyManager';
+import { sanitizeSecrets } from './securityUtils';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -21,7 +18,7 @@ export class CodeSolverService {
   private textModel = 'openai/gpt-oss-120b';
 
   configure(settings: Partial<Settings>): void {
-    if (settings.groqApiKey) {
+    if (settings.groqApiKey && !settings.groqApiKey.includes('••••')) {
       this.groqApiKey = settings.groqApiKey;
       groqKeyManager.reloadKeys(settings.groqApiKey);
     }
@@ -29,221 +26,252 @@ export class CodeSolverService {
   }
 
   /**
-   * Solve a coding challenge from a screenshot image or text prompt.
-   * Uses high-speed local OCR to extract text from the screen, then prompts Groq.
-   *
-   * @param imageBase64 Base64 data URL or raw base64 string of the screen
-   * @param targetLanguage Target programming language (e.g. 'python', 'typescript', 'java', 'cpp')
-   * @param onChunk Streaming callback for real-time code generation
+   * Primary solver consuming provenance-tagged ScreenContextEnvelope.
+   */
+  async solveFromEnvelope(
+    envelope: ScreenContextEnvelope,
+    targetLanguage = 'python',
+    customInstruction?: string,
+    onChunk?: (chunk: string) => void
+  ): Promise<CodingSolution> {
+    const { contextBlock, sourceLabel } = this.formatEnvelopeForSolver(envelope);
+    const solution = await this.queryCodeModel(
+      contextBlock,
+      targetLanguage,
+      customInstruction,
+      onChunk
+    );
+
+    return {
+      ...solution,
+      screenSeqUsed: envelope.sequence_id,
+      screenCapturedAt: envelope.captured_at,
+      screenshotId: envelope.screenshot.screenshot_id,
+      screenSource: sourceLabel,
+    };
+  }
+
+  /**
+   * Backward-compatible screenshot solver (Tesseract fallback if envelope unavailable).
    */
   async solveFromImage(
     imageBase64: string,
     targetLanguage = 'python',
     onChunk?: (chunk: string) => void
   ): Promise<CodingSolution> {
-    if (!groqKeyManager.getActiveKey() && !this.groqApiKey) {
-      throw new Error(
-        'No Groq API key configured. Please add your Groq API keys to .env or Settings to use the Live Coding Solver.'
+    const cleanBase64 = imageBase64.replace(/^data:image\/[a-z]+;base64,/, '');
+    const imageBuffer = Buffer.from(cleanBase64, 'base64');
+    let extractedText = '';
+    try {
+      const ocrResult = await Tesseract.recognize(imageBuffer, 'eng');
+      extractedText = (ocrResult.data?.text || '').trim();
+    } catch (ocrErr) {
+      console.warn('[CodeSolver] Tesseract fallback warning:', ocrErr);
+    }
+    return this.queryCodeModel(
+      `[FALLBACK OCR TEXT]\n${extractedText || 'No readable text extracted.'}`,
+      targetLanguage,
+      undefined,
+      onChunk
+    );
+  }
+
+  formatEnvelopeForSolver(envelope: ScreenContextEnvelope): {
+    contextBlock: string;
+    sourceLabel: string;
+  } {
+    const parts: string[] = [];
+    const sources: string[] = [];
+
+    parts.push(
+      `Active Window: ${envelope.active_window.title} (${envelope.active_window.process_name}) | Screen Seq #${envelope.sequence_id} | Captured: ${envelope.captured_at}`
+    );
+
+    if (envelope.editor_context) {
+      sources.push('vscode_api');
+      const ed = envelope.editor_context;
+      parts.push(
+        `--- VERIFIED EDITOR CONTEXT (VS Code API: ${ed.file_name}, lang=${ed.language_id}, cursorLine=${ed.cursor_line}) ---\n${ed.full_text.slice(
+          0,
+          4500
+        )}`
       );
+      if (ed.diagnostics?.length) {
+        parts.push(
+          `--- EDITOR DIAGNOSTICS ---\n${ed.diagnostics
+            .map((d) => `Line ${d.line} [${d.severity}]: ${d.message}`)
+            .join('\n')}`
+        );
+      }
     }
 
-    try {
-      // 1. Extract clean buffer from base64 data URL
-      const cleanBase64 = imageBase64.replace(/^data:image\/[a-z]+;base64,/, '');
-      const imageBuffer = Buffer.from(cleanBase64, 'base64');
+    if (envelope.detected_regions?.length) {
+      sources.push('winrt_ocr');
+      const regionTexts = envelope.detected_regions
+        .map(
+          (r) =>
+            `[Region ${r.region_id} | role=${r.role_hint} | source=${r.text_source}]\n${r.formatted_text}`
+        )
+        .join('\n\n');
+      parts.push(`--- SPATIAL SCREEN REGIONS ---\n${regionTexts.slice(0, 4500)}`);
+    }
 
-      console.log(`[CodeSolver] Running high-speed OCR on screen capture (${(imageBuffer.length / 1024).toFixed(1)} KB)...`);
-      const ocrStartTime = Date.now();
-      
-      let extractedText = '';
-      try {
-        const ocrResult = await Tesseract.recognize(imageBuffer, 'eng');
-        extractedText = (ocrResult.data?.text || '').trim();
-        console.log(`[CodeSolver] OCR completed in ${Date.now() - ocrStartTime}ms. Extracted ${extractedText.length} characters.`);
-      } catch (ocrErr) {
-        console.warn('[CodeSolver] OCR extraction warning:', ocrErr);
-      }
+    if (envelope.uia_text) {
+      sources.push('ui_automation');
+      parts.push(`--- UI AUTOMATION TEXT ---\n${envelope.uia_text.slice(0, 1200)}`);
+    }
 
-      const promptText = `You are an elite Staff Software Engineer helping a candidate ace a live technical coding interview.
-The following text was extracted directly from the candidate's screen showing a coding problem or algorithmic prompt:
+    if (envelope.warnings?.length) {
+      parts.push(`--- EXTRACTION WARNINGS ---\n${envelope.warnings.join('; ')}`);
+    }
 
--------------------- SCREEN OCR TEXT --------------------
-${extractedText || 'No text could be extracted from the screenshot. Please write an optimal solution for the problem visible on screen.'}
----------------------------------------------------------
+    return {
+      contextBlock: parts.join('\n\n'),
+      sourceLabel: sources.join(' + ') || envelope.extraction_status,
+    };
+  }
+
+  private async queryCodeModel(
+    screenText: string,
+    targetLanguage: string,
+    customInstruction?: string,
+    onChunk?: (chunk: string) => void
+  ): Promise<CodingSolution> {
+    if (!groqKeyManager.getActiveKey() && !this.groqApiKey) {
+      throw new Error('No Groq API key configured.');
+    }
+
+    const promptText = `You are a Staff Software Engineer helping a candidate in a live technical interview.
+Analyze ONLY the laptop screen context below. Notice Verified Editor Context (if present) is exact source code; Spatial Screen Regions come from OCR (do not confuse minor OCR artifacts with user bugs unless clearly visible). If the screen context is unclear or incomplete, explicitly state what is uncertain rather than guessing.
+
+${screenText}
 
 Target Language: ${targetLanguage.toUpperCase()}
+${customInstruction ? `Specific Request: ${customInstruction}\n` : ''}
+Respond strictly in this markdown structure:
 
-Generate a structured response adhering strictly to the following markdown template:
-
-# [Problem Title Here]
+# [Problem Title or Screen Topic]
 
 ## 🗣️ What To Say Out Loud (30-Second Interviewer Pitch)
-[2-3 concise, articulate conversational sentences explaining your chosen approach, why it is optimal, and what data structures you will use before writing code.]
+[2-3 crisp conversational sentences explaining the approach and data structures before writing code.]
 
 ## ⏱️ Complexity
-- **Time Complexity:** O(...) [brief 1-line reason]
-- **Space Complexity:** O(...) [brief 1-line reason]
+- **Time Complexity:** O(...) [brief reason]
+- **Space Complexity:** O(...) [brief reason]
 
 ## 💻 Optimal Solution (${targetLanguage})
 \`\`\`${targetLanguage.toLowerCase()}
-// Clean, optimal, self-documenting production code
-// Include edge case handling (empty inputs, boundaries)
+// Clean, optimal, signature-matched code handling edge cases
 \`\`\`
 
 ## 🔍 Key Walkthrough & Edge Cases
-- **Key Insight:** [Core algorithmic intuition]
-- **Edge Cases Handled:** [e.g. single element, duplicates, negative numbers]
-- **Dry Run:** [Walk through Example 1 step-by-step]
+- **Key Insight:** [Core intuition]
+- **Edge Cases Handled:** [Empty, single-element, bounds]
+- **Dry Run:** [Brief walkthrough on visible example or error]`;
 
-Language Constraint: Respond in 100% standard, professional English. Never use Roman Urdu or filler words.
-Do not output any reasoning tags, <think> tokens, or preamble. Start directly with "# [Problem Title]".`;
+    const modelChain = [this.textModel, 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'].filter(
+      (v, i, a) => Boolean(v) && a.indexOf(v) === i
+    );
+    let modelIdx = 0;
+    let response: Response | null = null;
+    const maxAttempts = Math.max(3, groqKeyManager.getKeyCount() + modelChain.length);
 
-      console.log(`[CodeSolver] Querying Groq model (${this.textModel}) with problem context...`);
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const activeKey = groqKeyManager.getActiveKey() || this.groqApiKey;
+      try {
+        response = await fetch(GROQ_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${activeKey}`,
+          },
+          body: JSON.stringify({
+            model: modelChain[modelIdx],
+            messages: [{ role: 'user', content: promptText }],
+            temperature: 0.2,
+            max_tokens: 1800,
+            stream: !!onChunk,
+            ...(modelChain[modelIdx].startsWith('openai/gpt-oss-')
+              ? { reasoning_effort: 'low' }
+              : {}),
+          }),
+        });
 
-      // 2. Call Groq with key failover loop
-      let activeModel = this.textModel || 'openai/gpt-oss-120b';
-      const maxAttempts = Math.max(3, groqKeyManager.getKeyCount() + 1);
-      let response: Response | null = null;
-
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const activeKey = groqKeyManager.getActiveKey() || this.groqApiKey;
-        try {
-          response = await fetch(GROQ_API_URL, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${activeKey}`,
-            },
-            body: JSON.stringify({
-              model: activeModel,
-              messages: [{ role: 'user', content: promptText }],
-              temperature: 0.2,
-              max_tokens: 1500,
-              stream: !!onChunk,
-            }),
-          });
-
-          if (response.status === 429) {
-            console.warn(`[CodeSolver] ⚠️ Rate limit 429 on Groq key. Rotating to next key in pool...`);
-            groqKeyManager.reportRateLimit(activeKey, 25);
-            continue;
-          }
-
-          // Fallback model check if 400/404/decommissioned
-          if (!response.ok && (response.status === 400 || response.status === 404)) {
-            const fallbackModel = activeModel === 'openai/gpt-oss-120b' ? 'openai/gpt-oss-20b' : 'llama-3.1-8b-instant';
-            console.warn(`[CodeSolver] Primary model (${activeModel}) returned ${response.status}. Retrying with fast model ${fallbackModel}...`);
-            activeModel = fallbackModel;
-            continue;
-          }
-
-          if (response.ok) {
-            break;
-          }
-        } catch (fetchErr) {
-          console.warn(`[CodeSolver] Fetch attempt ${attempt} failed:`, fetchErr);
-          groqKeyManager.reportRateLimit(activeKey, 10);
+        if (response.status === 429) {
+          groqKeyManager.reportRateLimit(activeKey, 20);
+          if (modelIdx + 1 < modelChain.length) modelIdx++;
+          continue;
         }
-      }
-
-      if (!response || !response.ok) {
-        const errorText = response ? await response.text() : 'No response from Groq';
-        console.error(`[CodeSolver] Groq error (${response?.status}):`, errorText);
-        throw new Error(`Groq API error (${response?.status}): ${errorText}`);
-      }
-
-      let fullText = '';
-
-      if (onChunk && response.body) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed === 'data: [DONE]') continue;
-            if (!trimmed.startsWith('data: ')) continue;
-            try {
-              const json = JSON.parse(trimmed.slice(6));
-              const delta = json.choices?.[0]?.delta?.content;
-              if (delta) {
-                fullText += delta;
-                onChunk(delta);
-              }
-            } catch {
-              // Ignore partial chunk
-            }
-          }
+        if (response.ok) break;
+        if (modelIdx + 1 < modelChain.length) {
+          modelIdx++;
+          continue;
         }
-      } else {
-        const data = (await response.json()) as any;
-        fullText = data.choices?.[0]?.message?.content || '';
+      } catch {
+        groqKeyManager.reportRateLimit(activeKey, 10);
       }
-
-      return this.parseMarkdownToSolution(fullText, targetLanguage);
-    } catch (err: any) {
-      console.error('[CodeSolver] Solve failed:', err);
-      return {
-        id: `sol_${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        problemTitle: 'Error Analyzing Screen',
-        problemDescription: '',
-        spokenPitch: 'I encountered an error analyzing the problem from screen. Please ensure your problem is clearly visible and try again.',
-        language: targetLanguage,
-        code: `// Error: ${err.message || String(err)}`,
-        timeComplexity: 'N/A',
-        spaceComplexity: 'N/A',
-        status: 'error',
-        error: err.message || String(err),
-      };
     }
+
+    if (!response || !response.ok) {
+      const errText = response ? await response.text() : 'Network failure';
+      throw new Error(sanitizeSecrets(`Groq API error: ${errText}`));
+    }
+
+    let fullText = '';
+    if (onChunk && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed === 'data: [DONE]' || !trimmed.startsWith('data: ')) continue;
+          try {
+            const json = JSON.parse(trimmed.slice(6));
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) {
+              fullText += delta;
+              onChunk(delta);
+            }
+          } catch {
+            // partial SSE
+          }
+        }
+      }
+    } else {
+      const data = (await response.json()) as any;
+      fullText = data.choices?.[0]?.message?.content || '';
+    }
+
+    return this.parseMarkdownToSolution(fullText, targetLanguage);
   }
 
-  /**
-   * Parse the structured markdown response into a typed CodingSolution object.
-   */
   private parseMarkdownToSolution(markdown: string, language: string): CodingSolution {
-    let title = 'Coding Challenge';
+    let title = 'Screen Analysis & Solution';
     let pitch = '';
-    let timeComplexity = 'O(N)';
-    let spaceComplexity = 'O(1)';
+    let timeComplexity = 'See explanation';
+    let spaceComplexity = 'See explanation';
     let code = '';
-    const explanations: string[] = [];
 
-    // Extract title
     const titleMatch = markdown.match(/^#\s+(.+)$/m);
-    if (titleMatch) {
-      title = titleMatch[1].trim();
-    }
+    if (titleMatch) title = titleMatch[1].trim();
 
-    // Extract pitch
     const pitchMatch = markdown.match(/##\s+🗣️[^\n]*\n([\s\S]*?)(?=##|$)/);
-    if (pitchMatch) {
-      pitch = pitchMatch[1].trim();
-    }
+    if (pitchMatch) pitch = pitchMatch[1].trim();
 
-    // Extract complexity
     const timeMatch = markdown.match(/Time Complexity:?\*?\*?\s*([^\n]+)/i);
     if (timeMatch) timeComplexity = timeMatch[1].trim();
 
     const spaceMatch = markdown.match(/Space Complexity:?\*?\*?\s*([^\n]+)/i);
     if (spaceMatch) spaceComplexity = spaceMatch[1].trim();
 
-    // Extract code block
     const codeMatch = markdown.match(/```(?:[a-zA-Z0-9_-]+)?\s*([\s\S]*?)```/);
-    if (codeMatch) {
-      code = codeMatch[1].trim();
-    } else {
-      code = markdown;
-    }
+    code = codeMatch ? codeMatch[1].trim() : markdown;
 
     return {
       id: `sol_${Date.now()}`,
@@ -255,7 +283,6 @@ Do not output any reasoning tags, <think> tokens, or preamble. Start directly wi
       code,
       timeComplexity,
       spaceComplexity,
-      explanation: explanations,
       status: 'completed',
     };
   }
