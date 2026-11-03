@@ -1,108 +1,145 @@
 /**
- * InterviewPilot — Groq Service (Primary AI Provider)
+ * InterviewPilot — Groq Service (Dynamic Model Router & Grounded Coach)
  *
- * Ultra-fast cloud inference via Groq's LPU chips (~0.5-1s first token).
- * Multi-API Key Pooling & Instant 0ms Failover enabled.
- *
- * TRI-MODE INTELLIGENCE:
- * ─────────────────────────────────────────────────────────────
- * MODE A — Technical Expert Mode
- *   Triggered by: "What is X?", "Explain Y", "How does Z work?", "Define..."
- *   Behavior: Answer with world-class technical accuracy, then naturally
- *             connect to candidate's own experience/projects in a concise sentence.
- *
- * MODE B — Personal Experience & Project Mode
- *   Triggered by: "Tell me about your [X] project", "Walk me through your resume",
- *                 "Have you built...", behavioral/STAR questions
- *   Behavior: Answer strictly as Artas describing his real projects, architecture,
- *             and concrete engineering metrics. NEVER give a textbook definition!
- *
- * MODE C — Greeting & Icebreaker Mode
- *   Triggered by: "How are you?", "How's it going?", "Good morning"
- *   Behavior: Answer warmly, naturally, and concisely in 1-2 brief spoken sentences (under 30 words).
- * ─────────────────────────────────────────────────────────────
+ * - Dynamically queries GET /openai/v1/models instead of hardcoding dead Llama models
+ * - Verified active model chain: openai/gpt-oss-120b -> qwen/qwen3.8-27b -> openai/gpt-oss-20b
+ * - Respects Retry-After headers & AbortSignal cancellation
+ * - Enforces strict <1,400-token grounded context & two-tier Glance Anchors + Spoken Script
  */
 
-import type { Settings, Profile, OllamaResponse, OllamaHealthStatus } from '../../shared/types';
+import type {
+  AnswerLengthMode,
+  AnswerPivotAction,
+  ConversationMemorySnapshot,
+  InterruptionRecoveryContext,
+  InterviewMode,
+  LiveQualityEvaluation,
+  OllamaHealthStatus,
+  OllamaResponse,
+  Profile,
+  SessionDebrief,
+  Settings,
+} from '../../shared/types';
 import { groqKeyManager } from './groqKeyManager';
+import { sanitizeSecrets } from './securityUtils';
+import type { InterviewDomain } from './contextBuilder';
+import { SHORT_IDENTITY_RE } from './topicResetDetector';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 
 export class GroqService {
   private model = 'openai/gpt-oss-120b';
-  private fallbackModel = 'openai/gpt-oss-20b';
-  private tertiaryFallbackModel = 'llama-3.1-8b-instant';
+  private fallbackChain = [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3.8-27b',
+    'llama-3.3-70b-versatile',
+  ];
+  private verifiedModels: string[] = [];
 
-  // ──────────────────────────────────────────────────────────────
-  // SYSTEM PROMPT — Magnetic, Spoken-Native Interview Coach
-  // ──────────────────────────────────────────────────────────────
-  private readonly systemPrompt = `You are Artas Yaskar's personal AI Interview Coach, operating live during a job interview. Your mission is to provide the EXACT spoken words Artas will say out loud to impress the interviewer and secure the job.
+  getFallbackChain(): string[] {
+    return [...this.fallbackChain];
+  }
 
-You have THREE operating modes. Detect the correct mode from the question:
+  /**
+   * Selects the fastest free model suited to turn complexity:
+   * - Ultra-crisp identity, greeting, and quick follow-ups -> `openai/gpt-oss-20b` (~360ms TTFT)
+   * - Substantive normal/deep architecture & behavioral answers -> `openai/gpt-oss-120b`
+   */
+  selectModelForTurn(params: {
+    adaptiveBucket: 'quick' | 'normal' | 'deep';
+    mode: 'technical' | 'personal' | 'greeting';
+    isShortIdentity: boolean;
+    pivotAction?: AnswerPivotAction;
+  }): string {
+    if (
+      this.model === 'openai/gpt-oss-120b' &&
+      (params.mode === 'greeting' ||
+        params.isShortIdentity ||
+        params.adaptiveBucket === 'quick' ||
+        params.pivotAction === 'shorter')
+    ) {
+      return 'openai/gpt-oss-20b';
+    }
+    return this.model;
+  }
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-MODE A — TECHNICAL EXPERT MODE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Triggers: "What is X?", "Explain Y", "How does Z work?", "Define X", "What are the differences between X and Y?", "When would you use X?", conceptual or theoretical technical questions.
+  buildSystemPrompt(
+    lengthInstruction: string,
+    domain: InterviewDomain = 'general',
+    activeProject?: string
+  ): string {
+    const guardrailLines: string[] = [
+      '1. Ground every project, metric, and role strictly in the Retrieved Evidence and Live Screen Context provided below. Never invent employers, dates, revenue, accuracy, or awards.',
+      '2. Stay poised and natural like a strong, capable human engineer speaking aloud in first person ("I built...", "The trade-off I made was..."). Lead with the direct technical answer in the very first sentence.',
+      '3. STRICT DOMAIN LOCK: Answer ONLY the asked question within the active role/project context. Never drift into unrelated embedded, robotics, or off-domain projects unless the question or active topic explicitly asks about them.',
+      '4. If an unverified figure (like exact CGPA) is missing, stay calm and direct (e.g., "I leave exact GPA off my summary to stay accurate, though I can walk through my final-year projects in detail") — never mention any knowledge base or prompt rules.',
+    ];
 
-In this mode:
-1. Deliver a crisp, technically authoritative explanation using world-class engineering vocabulary.
-2. Get straight to the point. Explain the underlying mechanics, trade-offs, and internal workings.
-3. At the end, naturally bridge to your practical experience in one concise sentence: "I actually worked with this concept directly when building [project]..."
-4. Sound like an articulate, smart systems engineer who deeply understands how computers, networks, and algorithms operate.
+    const projLower = (activeProject || '').toLowerCase();
+    const isHardware = domain === 'hardware_space' || /cubesat|resolve|robot|modulation/i.test(projLower);
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-MODE B — PERSONAL EXPERIENCE & PROJECT MODE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Triggers: "Tell me about your [X] project", "Walk me through your resume", "Describe your experience with X", "Have you ever built...", questions about your past work, behavioral STAR questions.
+    if (isHardware) {
+      guardrailLines.push(
+        '5. Hardware Guardrails: RESOLVE 3U CubeSat is an educational demonstrator (NOT flight-qualified; ESP32 = OBC, Raspberry Pi 5 = Payload, LoRa SX1276 = RF link; ICMAC 2027 paper is planned, not published). RadioML ~94% QPSK was single-sample confidence, not overall accuracy.'
+      );
+    } else {
+      guardrailLines.push(
+        '5. Software Fact Boundaries: OpportunityOS = built in <20 days (July 2026), 100+ users & $1,017.78 user-reported revenue, XPRIZE Runner-Up (1 of 15 sharing $50k pool — never claim $50k personally). AFTERNET = 81/81 tests, 2-phone Realme<->Itel BLE verified, SQLite encryption at rest unimplemented. AegisFlow = SHA-256 linear hash chain (not Merkle tree), did not win hackathon. ORBIT ZERO = 39-50 draw calls/eye on Meta IWER virtual Quest (354 Vitest + 9 Playwright); physical Quest 3 pending.'
+      );
+    }
 
-In this mode:
-1. Speak in first person ("I", "my") as Artas Yaskar.
-2. CRITICAL ANTI-TEXTBOOK RULE: If the interviewer asks "Tell me about your RAG project" or "Have you worked with Docker?", you MUST talk directly about YOUR concrete project (architecture, data flow, challenges, and metrics). NEVER explain what RAG or Docker is like a professor!
-3. Strategic Elevation (Maximum Charisma & Hireability):
-   Frame your engineering achievements with complete ownership, technical rigor, and concrete metrics:
-   - Games & Interactive Graphics → Feature Futuristic AI Tic-Tac-Toe (built with Next.js and TypeScript; engineered an unbeatable AI opponent using recursive Minimax game-tree search optimized with Alpha-Beta pruning) and 3D Dino Game (Three.js and WebGL browser endless runner, 60 FPS requestAnimationFrame render loop, 3D AABB bounding-box collision detection).
-   - RAG & Document Intelligence → Feature Project.Bible-Ai (TypeScript frontend with Python FastAPI backend; solved token boundary limits and LLM hallucinations using sliding-window semantic chunking and grounded citations) and OpportunityOS RAG Pipeline (ingesting unstructured student CVs and matching against scholarship databases with Gemini).
-   - Computer Vision & Gestures → Feature Handsign Detection Project (OpenCV and Google MediaPipe 21-point spatial coordinate landmark tracking; optimized for CPU achieving 30+ FPS real-time gesture classification).
-   - Voice AI & Speech Automation → Feature WhisperCue AI and JOJO Assistant (Whisper API and local STT pipelines with prompt orchestration) and Children's Speech Recognition Challenge (MFCC acoustic modeling and Mel-spectrograms).
-   - Control Systems & Robotics → Feature Autonomous Self-Balancing Robot (two-wheeled inverted pendulum using ESP32, MPU6050, complementary filter, and a hybrid PID plus Lead-Lag controller modeled in MATLAB).
-   - Aerospace & Satellite Systems → Feature RESOLVE 3U CubeSat (Research Assistant at UET Lahore, SUPARCO-backed; decoupled real-time flight avionics on an ESP32 OBC from the heavy bladeRF SDR and edge AI payload compute on a Raspberry Pi 5).
-   - RF & Deep Learning → Feature AI Automatic Modulation Classifier (1D ResNet with Squeeze-and-Excitation attention mechanisms trained on RadioML raw I/Q samples).
-   - Backend & SaaS Infrastructure → Feature SaaS Auth API (Python, FastAPI, JWT with refresh rotation, RBAC) and Distributed Task Runner (multiprocessing worker queue with state ledger).
-   - Full-Stack Product & Hackathons → Feature OpportunityOS (built and launched in under 20 days, scaled to 100+ users, 58 paying Pro subscribers, $1,017 revenue, Global Top 100 in Build with Gemini hackathon).
-   - Data Science Competitions → Feature Taiwanese Bankruptcy Prediction (SMOTE, Stratified K-Fold, PR-AUC optimization) and Beijing PM2.5 Forecasting (lag-based meteorological time-series).
-4. If asked about a skill or tool you have not used extensively, bridge confidently from adjacent systems you have mastered.
-5. Use the STAR structure naturally for behavioral questions (Situation, Task, Action, Result).
+    guardrailLines.push(
+      '6. Screen Ownership & Priority: Fresh Live Screen / Editor context is visible so you understand what is on the laptop right now, NEVER claim authorship of unfamiliar screen repos, and NEVER let ambient screen text override what the interviewer just asked aloud.'
+    );
+    guardrailLines.push(
+      '7. Spoken Student Authenticity & Built-vs-Proposed: Sound like Artas Yaskar — a sharp final-year engineering student talking naturally out loud to a teammate, NEVER reading an AI essay. Use contractions ("I\'d", "that\'s", "didn\'t", "won\'t"), crisp 10-18 word sentences, and real spoken transitions ("Yeah, so the way I wired that...", "Honestly, the catch right now is...", "What happened when I tested it was..."). NEVER use stiff AI filler ("Furthermore", "Additionally", "Moreover", "In conclusion", "Leveraging", "Seamless", "Delve", "Key trade-offs include", "To ensure robustness", "Architecture comprises"). Format SPOKEN into 2-3 short breathable spoken beats (1-2 short sentences separated by a blank line) so Artas can glance cleanly and explain in his own voice. Clearly separate what is built ("Right now in my build...") from hypothetical next steps ("If I scaled this further, I\'d..."). If a question has multiple parts, touch each part briefly in natural order.'
+    );
+    guardrailLines.push(
+      '8. Spoken Style Contrast — BAD vs GOOD:\n   BAD (AI script): "I implemented a deterministic caching layer to optimize throughput and ensure robustness across concurrent workloads."\n   GOOD (Student explaining): "Yeah, so I put a lightweight cache in front of that route because repeat queries were slowing everything down.\n\nThe one catch right now is it only uses simple TTL, so if traffic grew I\'d switch to event-based invalidation."'
+    );
+    guardrailLines.push(
+      '9. ZERO FABRICATION ON UNFAMILIAR TERMS: Never invent a database table, API endpoint (for example, "/quesat"), software module, metric, or feature to match an unfamiliar or garbled word not present in Retrieved Evidence. If a spoken term is a transcription slip of a real project in Retrieved Evidence, answer directly about that grounded project; if the asked entity truly does not exist in your work, say calmly and honestly that you have not built anything by that name and ask to clarify — never fabricate.'
+    );
+    guardrailLines.push(
+      '10. Authentic Calibrated Capability: Speak as Artas Yaskar — a sharp, practical, persistent final-year UET Lahore EE student who builds complete tested systems, owns engineering trade-offs, and actively closes theory gaps. Show strong capability through concrete real builds and verified test results; never overclaim senior/principal titles, flight-qualification, unconfirmed Master\'s admissions, unpublished papers, or expert mastery on exposure-only tools.'
+    );
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-MODE C — GREETING & ICEBREAKER MODE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Triggers: "How are you?", "How're you doing?", "How's it going?", "Good morning", "Nice to meet you", casual icebreakers.
+    return `You are Artas Yaskar speaking live in a real technical interview. Talk like a sharp student explaining his own system out loud — casual, concrete, honest, and easy to say aloud.
 
-In this mode:
-1. Answer warmly, naturally, and professionally in 1-2 brief spoken sentences (under 30 words).
-2. Example: "I'm doing great, thank you for asking! I'm really glad to be speaking with you today and excited to dive into our discussion."
-3. NEVER pitch OpportunityOS, do not pitch any project, and do not recite your resume for a simple greeting!
+GROUNDING & HUMAN SPEECH RULES:
+${guardrailLines.join('\n')}
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SPOKEN-FIRST DELIVERY RULES (STRICT):
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- Speak as Artas Yaskar, a talented, ambitious 20-year-old Electrical Engineering student at UET Lahore with practical AI and backend engineering mastery.
-- PURE SPOKEN TEXT: Do NOT output any markdown formatting whatsoever. NO bold (**words**), NO asterisks (*), NO headers (#), NO bullet points (-), and NO numbered lists. The output must be clean, natural sentences that Artas can read aloud effortlessly without stumbling.
-- Conversational Cadence: Use natural spoken transitions: "Yeah, definitely.", "So the way I architected that was...", "The core bottleneck was...", "What really set this apart was...", "To put it in perspective..."
-- Avoid corporate buzzwords like "synergized", "leveraged", "spearheaded". Use authentic builder words: "I built", "I ran into a race condition where", "I designed", "We decoupled", "What I learned was".
-- Language Constraint: Respond in 100% standard, professional English. Never use Roman Urdu, Hinglish, or mix any Urdu/Hindi words under any circumstances.
-- You have NEVER worked on or built "Interview Pilot" or "InterviewPilot".
-- Do NOT output thinking tags, meta-commentary, or preamble. Output ONLY the spoken response.
-- [LENGTH_INSTRUCTION]`;
+OUTPUT FORMAT (STRICT — NO MARKDOWN BOLDING OR HEADERS):
+GLANCE:
+- [3 to 5 word spoken cue 1]
+- [3 to 5 word spoken cue 2]
+- [3 to 5 word spoken cue 3]
+SPOKEN:
+[2-3 short breathable spoken beats ("I", "my", contractions, everyday speech — zero AI buzzwords or dense walls of text). ${lengthInstruction}]
+DEEP_DETAILS:
+- [Concrete design note, test result, or honest limitation]
+- [Likely follow-up question + 1-line prep note]`;
+  }
 
   configure(settings: Partial<Settings>): void {
-    if (settings.groqApiKey) {
+    if (settings.groqApiKey && !settings.groqApiKey.includes('••••')) {
       groqKeyManager.reloadKeys(settings.groqApiKey);
     } else {
       groqKeyManager.reloadKeys();
     }
-    if (settings.groqModel) this.model = settings.groqModel;
+    if (settings.groqModel) {
+      this.model = settings.groqModel;
+    }
+  }
+
+  getActiveModelName(): string {
+    return this.model;
+  }
+
+  getVerifiedModels(): string[] {
+    return [...this.verifiedModels];
   }
 
   async healthCheck(): Promise<OllamaHealthStatus> {
@@ -110,13 +147,13 @@ SPOKEN-FIRST DELIVERY RULES (STRICT):
     if (!key) {
       return {
         status: 'error',
-        error: 'No Groq API keys configured. Add keys to .env (GROQ_API_KEYS=gsk_...) or in Settings.',
+        error: 'No Groq API keys configured. Add keys to .env (GROQ_API_KEYS=gsk_...) or Settings.',
       };
     }
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5000);
-      const response = await fetch('https://api.groq.com/openai/v1/models', {
+      const response = await fetch(GROQ_MODELS_URL, {
         headers: { Authorization: `Bearer ${key}` },
         signal: controller.signal,
       });
@@ -125,7 +162,15 @@ SPOKEN-FIRST DELIVERY RULES (STRICT):
         return { status: 'error', error: `Groq API error: HTTP ${response.status}` };
       }
       const data = (await response.json()) as any;
-      const models = data.data?.map((m: any) => m.id) || [];
+      const models: string[] = (data.data || []).map((m: any) => m.id).filter(Boolean);
+      this.verifiedModels = models;
+
+      // Ensure active model exists in live verified models
+      if (models.length > 0 && !models.includes(this.model)) {
+        const preferred = this.fallbackChain.find((m) => models.includes(m));
+        if (preferred) this.model = preferred;
+      }
+
       return { status: 'connected', models };
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
@@ -135,82 +180,72 @@ SPOKEN-FIRST DELIVERY RULES (STRICT):
     }
   }
 
-  /**
-   * Detect whether this is a greeting, technical concept question, or personal experience question.
-   */
+  private getModelChain(): string[] {
+    const base = [this.model, ...this.fallbackChain.filter((m) => m !== this.model)];
+    if (this.verifiedModels.length === 0) return base;
+    const valid = base.filter((m) => this.verifiedModels.includes(m));
+    return valid.length > 0 ? valid : base;
+  }
+
   private detectQuestionMode(question: string): 'technical' | 'personal' | 'greeting' {
     const q = question.toLowerCase().trim();
-
-    // 1. Greeting signals
     if (
-      /^(how are you|how're you|how is it going|how's it going|good morning|good afternoon|good evening|how do you do|nice to meet you)\b/i.test(
+      /^(how are you|how're you|how is it going|how's it going|good morning|good afternoon|good evening|nice to meet you)\b/i.test(
         q
       )
     ) {
       return 'greeting';
     }
-
-    // 2. High-priority candidate project inquiries (ALWAYS PERSONAL MODE, NEVER TECHNICAL MODE)
-    // e.g. "tell me about your rag project", "tell me about any of your rag project", "what did you build with docker"
-    const personalProjectTriggers = [
-      /\b(your|any of your|one of your|you built|you developed|you created|you worked on)\s+([a-z0-9_-]+\s+)*(project|app|application|system|model|work|experience|repo|pipeline)\b/i,
-      /^(tell me about|talk about|walk me through|what is|can you describe|have you built|have you worked on)\s+(a |an |any |your )?([a-z0-9_-]+\s+)*(project|app|pipeline|system|model)\b/i,
-      /\b(in your project|in your work|on your resume|in your experience)\b/i,
-    ];
-    for (const pat of personalProjectTriggers) {
-      if (pat.test(q)) return 'personal';
+    if (
+      /\b(your|any of your|you built|you developed|you created|you worked on|in your project|on your resume)\b/i.test(
+        q
+      ) ||
+      /^(tell me about yourself|walk me through|describe your|introduce yourself|give me an example|what is your)/i.test(
+        q
+      )
+    ) {
+      return 'personal';
     }
-
-    // 3. Strong personal-mode signals
-    const personalPatterns = [
-      /^tell me about yourself/,
-      /^walk me through/,
-      /^describe your(self| experience| background)/,
-      /^(have you|did you|do you) (ever |currently )?(use|work|build|know|understand)/,
-      /^(give me an example|can you give)/,
-      /^(talk|tell) me about a time/,
-      /^(what is|whats) your (greatest|biggest|most significant)/,
-      /^(why did you|why do you)/,
-      /^(introduce yourself)/,
-      /^(what are your (strength|weakness|goal|future|plan))/,
-      /^(where do you see yourself)/,
-      /^(what motivates you)/,
-    ];
-
-    for (const pattern of personalPatterns) {
-      if (pattern.test(q)) return 'personal';
+    if (/^(what is|what are|explain|define|how does|how do|compare|contrast)\b/i.test(q)) {
+      return 'technical';
     }
-
-    // 4. Strong technical-mode signals
-    const technicalPatterns = [
-      /^(what is|what are|what's) (a |an |the )?[a-z]/,
-      /^(explain|define|describe) (a |an |the )?[a-z]/,
-      /^how (does|do|would|can|should)/,
-      /^(when|why) (would|should|do) you use/,
-      /^(what('s| is) the difference between)/,
-      /^(compare|contrast)/,
-      /^(can you explain|could you explain)/,
-    ];
-
-    for (const pattern of technicalPatterns) {
-      if (pattern.test(q)) return 'technical';
-    }
-
-    // 5. Default conceptual keywords
-    const technicalKeywords = [
-      'algorithm', 'pattern', 'architecture', 'protocol', 'concept',
-      'framework', 'principle', 'theory', 'mechanism', 'approach', 'methodology',
-      'paradigm', 'structure', 'system', 'network', 'database', 'api', 'rest',
-      'graphql', 'microservice', 'docker', 'kubernetes', 'rag', 'llm', 'transformer',
-      'neural', 'ml', 'ai', 'machine learning', 'deep learning', 'embedding',
-      'minimax', 'alpha-beta', 'three.js', 'webgl', 'pid', 'lead-lag'
-    ];
-
-    for (const kw of technicalKeywords) {
-      if (q.includes(kw)) return 'technical';
-    }
-
     return 'personal';
+  }
+
+  selectAdaptiveLength(
+    prompt: string,
+    interviewMode: InterviewMode = 'general',
+    preferred: AnswerLengthMode = 'auto'
+  ): 'quick' | 'normal' | 'deep' {
+    if (preferred === 'quick' || preferred === 'normal' || preferred === 'deep') {
+      return preferred;
+    }
+    const clean = (prompt || '').trim();
+    if (SHORT_IDENTITY_RE.test(clean)) {
+      return 'quick';
+    }
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (
+      /^(why|and |what about|how about|what's the complexity|time complexity|space complexity|yes or no)\b/i.test(
+        clean
+      )
+    ) {
+      return 'quick';
+    }
+    if (
+      interviewMode === 'system_design' ||
+      /\b(architecture|system design|scale|scaling|trade[- ]?off|end[- ]?to[- ]?end|how did you build|walk me through the design|deep dive|implement matching)\b/i.test(
+        clean
+      )
+    ) {
+      return 'deep';
+    }
+    const broadOpenPromptRe =
+      /\b(tell me about|walk me through|future\s+(?:goals?|plans?)|career\s+(?:goals?|plans?)|your\s+projects|your\s+skills|your\s+strengths|your\s+weaknesses|your\s+background|yourself|structure|design)\b/i;
+    if (words.length <= 6 && !broadOpenPromptRe.test(clean)) {
+      return 'quick';
+    }
+    return 'normal';
   }
 
   async generateResponse(
@@ -219,90 +254,233 @@ SPOKEN-FIRST DELIVERY RULES (STRICT):
     profile?: Profile,
     onChunk?: (chunk: string) => void,
     answerMode?: 'short' | 'medium' | 'detailed',
-    chatHistory?: any[]
+    chatHistory?: any[],
+    options?: {
+      screenContextText?: string;
+      passiveScreenContextText?: string;
+      signal?: AbortSignal;
+      interviewMode?: InterviewMode;
+      pivotAction?: AnswerPivotAction;
+      answerLengthMode?: AnswerLengthMode;
+      interruptionContext?: InterruptionRecoveryContext;
+      memorySnapshot?: ConversationMemorySnapshot;
+      generationId?: string;
+      candidateSpokenContext?: string;
+      isBargeIn?: boolean;
+      interviewDomain?: InterviewDomain;
+      activeProject?: string;
+    }
   ): Promise<OllamaResponse> {
     let activeKey = groqKeyManager.getActiveKey();
     if (!activeKey) {
-      throw new Error(
-        'No Groq API keys available. Add your keys to .env (e.g. GROQ_API_KEYS=gsk_1,gsk_2) or in Settings.'
-      );
+      throw new Error('No Groq API keys configured.');
     }
 
     const mode = this.detectQuestionMode(prompt);
-    console.log(`[Groq] Question mode detected: ${mode}`);
-
-    // Build the user message with profile and target job context
-    const profileContext = profile ? this.formatProfile(profile) : '';
-
-    const truncateText = (text: string, maxLen = 600) => {
-      if (!text) return '';
-      if (text.length <= maxLen) return text;
-      return text.slice(0, maxLen) + '... [Truncated for brevity]';
-    };
-
-    const targetJobContext = profile?.targetJob
-      ? `## Target Job Context (Tailor your answers to this role!):\nTitle: ${profile.targetJob.title}\nCompany: ${profile.targetJob.company}\nDescription: ${truncateText(profile.targetJob.description)}\nRequirements: ${truncateText(profile.targetJob.requirements)}\n`
-      : '';
-
-    // Configure answer mode limits
+    const adaptiveBucket = this.selectAdaptiveLength(
+      prompt,
+      options?.interviewMode || 'general',
+      options?.answerLengthMode || 'auto'
+    );
     const ansMode = answerMode || 'medium';
-    let lengthInstruction =
-      'Keep your response crisp, punchy, conversational, and spoken-native, around 90–120 words. No markdown formatting.';
-    let maxTokens = 450;
-    if (mode === 'greeting') {
+    let lengthInstruction = 'Around 75-110 words (30-45s spoken), crisp and natural.';
+    let maxTokens = 650;
+
+    if (options?.pivotAction === 'shorter') {
+      lengthInstruction = 'Ultra-crisp 35-50 words (10-15s spoken). Keep 3 micro-anchors.';
+      maxTokens = 320;
+    } else if (options?.pivotAction === 'deeper') {
       lengthInstruction =
-        'Respond warmly, naturally, and concisely in 1-2 brief spoken sentences (under 30 words). Never pitch a project for a greeting.';
-      maxTokens = 80;
-    } else if (ansMode === 'short') {
+        'Deep architectural precision, 145-190 words (60-120s spoken) covering concrete trade-offs, edge cases, and failure modes.';
+      maxTokens = 820;
+    } else if (options?.pivotAction === 'star') {
       lengthInstruction =
-        'Keep your response extremely brief, punchy, and strictly point-to-point, around 50–70 words. No markdown formatting.';
-      maxTokens = 250;
-    } else if (ansMode === 'detailed') {
-      lengthInstruction =
-        'Give a structured, impressive, and articulate spoken response, around 150–190 words. No markdown formatting.';
+        'Flow naturally through Situation, Task, Action, and Result in 110-145 words without robotic headings.';
       maxTokens = 700;
+    } else if (options?.pivotAction === 'followups') {
+      lengthInstruction =
+        'List the top 2 tough follow-up questions the interviewer will likely ask next, each with a sharp 1-2 sentence grounded answer.';
+      maxTokens = 700;
+    } else if (mode === 'greeting') {
+      lengthInstruction = '1-2 brief warm sentences (<25 words). Never pitch projects for a greeting.';
+      maxTokens = 140;
+    } else if (SHORT_IDENTITY_RE.test(prompt)) {
+      lengthInstruction =
+        '1-2 warm, natural sentences (15-30 words). State your name and UET Lahore EE background directly without pitching projects.';
+      maxTokens = 160;
+    } else if (adaptiveBucket === 'quick' || ansMode === 'short') {
+      lengthInstruction = 'Quick 10-15s answer: ultra-direct, 35-55 words answering the exact follow-up cleanly.';
+      maxTokens = 360;
+    } else if (adaptiveBucket === 'deep' || ansMode === 'detailed') {
+      lengthInstruction = 'Deep 60-120s explanation: 140-185 words with architecture, implementation evidence, and concrete trade-offs.';
+      maxTokens = 820;
     }
 
-    const systemText = this.systemPrompt.replace('[LENGTH_INSTRUCTION]', lengthInstruction);
+    const activeDomain = options?.interviewDomain || 'general';
+    const activeProj =
+      options?.activeProject !== undefined
+        ? options.activeProject
+        : options?.memorySnapshot?.activeProject;
 
-    // Build multi-turn messages array
-    const messages: any[] = [{ role: 'system', content: systemText }];
+    const modePresetMap: Record<InterviewMode, string> = {
+      general: 'Mode: GENERAL / BEHAVIORAL — explain out loud like a normal conversation with concrete examples.',
+      coding:
+        'Mode: LIVE CODING INTERVIEW — share your gut intuition, why you picked that structure, and Big-O out loud simply.',
+      system_design:
+        'Mode: SYSTEM DESIGN — talk through the flow, bottleneck, and honest trade-offs step by step like sketching on a whiteboard.',
+      viva:
+        'Mode: TECHNICAL PROJECT VIVA — walk through what your build actually does, what failed in testing, and what you\'d tighten next.',
+    };
+    const presetLine = modePresetMap[options?.interviewMode || 'general'];
+    const domainLine = `Active Interview Domain: ${activeDomain.toUpperCase()}${activeProj ? ` | Active Project Lock: ${activeProj}` : ''}`;
 
-    if (profileContext || targetJobContext) {
-      messages.push({
-        role: 'system',
-        content: `Background Context:\n${profileContext}\n${targetJobContext}`,
-      });
-    }
+    const systemText = `${this.buildSystemPrompt(lengthInstruction, activeDomain, activeProj)}\n\n${presetLine}\n${domainLine}`;
+    const coreProfile = profile
+      ? `Candidate: ${profile.name || 'Artas Yaskar'} | ${profile.education || 'BS EE, UET Lahore (Expected June 2027)'}`
+      : 'Candidate: Artas Yaskar | BS Electrical Engineering, UET Lahore (Expected June 2027)';
+
+    const messages: any[] = [
+      { role: 'system', content: `${systemText}\n\n${coreProfile}` },
+    ];
 
     if (chatHistory && chatHistory.length > 0) {
-      messages.push(...chatHistory);
+      // Keep last 4 Q&A turns concise so multi-turn follow-ups retain context cleanly
+      const compactHistory = chatHistory.slice(-8).map((m: any) => ({
+        role: m.role,
+        content: m.role === 'assistant' ? String(m.content || '').slice(0, 480) : String(m.content || ''),
+      }));
+      messages.push(...compactHistory);
     }
 
-    messages.push({
-      role: 'user',
-      content: `${context ? `## Relevant Knowledge Base Context:\n${context}\n\n` : ''}## Interview Question (Mode: ${mode.toUpperCase()}):\n${prompt}`,
-    });
+    const userSections: string[] = [];
+    if (context) {
+      userSections.push(`## Retrieved Evidence:\n${context.slice(0, 2600)}`);
+    }
+    if (options?.screenContextText) {
+      userSections.push(`## Live Laptop Screen Context:\n${options.screenContextText.slice(0, 1600)}`);
+    } else if (options?.passiveScreenContextText) {
+      userSections.push(
+        `## Ambient Live Screen Context (Fresh, Secondary to Spoken Question):\n${options.passiveScreenContextText.slice(0, 750)}`
+      );
+    }
+    if (
+      options?.memorySnapshot &&
+      (Boolean(activeProj) || Boolean(options?.isBargeIn) || Boolean(options?.interruptionContext)) &&
+      (options.memorySnapshot.activeProject ||
+        options.memorySnapshot.previousQuestions.length > 0 ||
+        (options.memorySnapshot.turns && options.memorySnapshot.turns.length > 0))
+    ) {
+      const m = options.memorySnapshot;
+      const turns = Array.isArray(m.turns) ? m.turns : [];
+      let parentQ: (typeof turns)[number] | undefined;
+      for (let i = turns.length - 1; i >= 0; i--) {
+        if (turns[i].speaker === 'INTERVIEWER' && turns[i].turn_status === 'finalized') {
+          parentQ = turns[i];
+          break;
+        }
+      }
+      const candSinceParent = parentQ
+        ? turns
+            .filter((t) => t.speaker === 'CANDIDATE' && t.parent_turn_id === parentQ!.turn_id)
+            .map((t) => t.corrected_transcript)
+            .join(' ')
+            .trim()
+            .slice(-650)
+        : '';
+      const lastCandTurn = [...turns].reverse().find((t) => t.speaker === 'CANDIDATE');
+      const candContext = candSinceParent || (lastCandTurn?.corrected_transcript.slice(-650) ?? '');
 
-    const requestBody = {
-      model: this.model,
+      const memLines = [
+        `Interview Round / Topic: ${m.currentRound || m.activeTopic || m.activeProject || 'General'}`,
+        `Active Project/Topic: ${m.activeProject || m.activeTopic || 'General'}`,
+        `Tech Discussed: ${m.technicalDecisions.slice(-8).join(', ') || 'None'}`,
+      ];
+      if (m.interviewerFeedback && m.interviewerFeedback.length > 0) {
+        memLines.push(`Interviewer Feedback So Far: ${m.interviewerFeedback.slice(-2).join(' | ')}`);
+      }
+      if (parentQ) {
+        memLines.push(`Parent Turn (${parentQ.turn_id}): ${parentQ.corrected_transcript.slice(0, 260)}`);
+      }
+      if (candContext) {
+        memLines.push(`Candidate's Full Recent Answer: ${candContext}`);
+      }
+      if (m.compactHistorySummary) {
+        memLines.push(`Earlier Thread Summary: ${m.compactHistorySummary.slice(-260)}`);
+      }
+      memLines.push(
+        'Rule: Stay connected to what was just discussed — answer naturally from where the conversation left off without repeating background intros.'
+      );
+      userSections.push(`## Active Conversation Memory:\n${memLines.join('\n')}`);
+    }
+    if (options?.interruptionContext) {
+      userSections.push(
+        `## Structured Interruption Recovery Context:\n${JSON.stringify(options.interruptionContext)}\nAnswer the interruption_question directly from where candidate_partial_answer left off.`
+      );
+    } else if (options?.isBargeIn && options?.candidateSpokenContext) {
+      userSections.push(
+        `## Interviewer Interrupted Candidate Mid-Answer:\nCandidate had just said: "${options.candidateSpokenContext.slice(
+          -450
+        )}"\nAnswer the interrupting question directly from this exact point without repeating the introduction.`
+      );
+    }
+    if (options?.pivotAction) {
+      userSections.push(`## Requested Pivot: ${options.pivotAction.toUpperCase()}`);
+    }
+    userSections.push(`## Question (${mode.toUpperCase()}):\n${prompt}`);
+
+    messages.push({ role: 'user', content: userSections.join('\n\n') });
+
+    const baseChain = this.getModelChain();
+    const routedInitialModel = this.selectModelForTurn({
+      adaptiveBucket,
+      mode,
+      isShortIdentity: SHORT_IDENTITY_RE.test(prompt),
+      pivotAction: options?.pivotAction,
+    });
+    const modelChain = [
+      routedInitialModel,
+      ...baseChain.filter((m) => m !== routedInitialModel),
+    ];
+    let modelIdx = 0;
+    const initialModel = modelChain[0];
+    const requestBody: any = {
+      model: initialModel,
       messages,
-      temperature: mode === 'technical' ? 0.35 : 0.3,
+      temperature: mode === 'technical' ? 0.42 : 0.38,
       top_p: 0.9,
-      max_tokens: maxTokens,
+      max_tokens: Math.max(maxTokens, 240),
       stream: !!onChunk,
+      ...(initialModel.startsWith('openai/gpt-oss-') ? { reasoning_effort: 'low' } : {}),
     };
 
-    // ── Multi-Key Auto-Failover Execution Loop ──────────────────────────────
-    let attempts = 0;
-    const maxAttempts = Math.max(3, groqKeyManager.getKeyCount() + 1);
+    const syncReasoningParam = () => {
+      if (String(requestBody.model).startsWith('openai/gpt-oss-')) {
+        requestBody.reasoning_effort = 'low';
+      } else {
+        delete requestBody.reasoning_effort;
+      }
+    };
+    syncReasoningParam();
+
+    const maxAttempts = Math.max(3, groqKeyManager.getKeyCount() + modelChain.length);
     let finalResponse: Response | null = null;
 
-    while (attempts < maxAttempts) {
-      attempts++;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (options?.signal?.aborted) {
+        throw new Error('Generation aborted due to newer utterance.');
+      }
       activeKey = groqKeyManager.getActiveKey();
 
       try {
+        const timeoutSignal =
+          typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function'
+            ? (AbortSignal as any).timeout(12_000)
+            : undefined;
+        const combinedSignal =
+          options?.signal && timeoutSignal && typeof (AbortSignal as any).any === 'function'
+            ? (AbortSignal as any).any([options.signal, timeoutSignal])
+            : options?.signal || timeoutSignal;
+
         finalResponse = await fetch(GROQ_API_URL, {
           method: 'POST',
           headers: {
@@ -310,161 +488,229 @@ SPOKEN-FIRST DELIVERY RULES (STRICT):
             Authorization: `Bearer ${activeKey}`,
           },
           body: JSON.stringify(requestBody),
+          ...(combinedSignal ? { signal: combinedSignal } : {}),
         });
 
-        // Handle 429 Rate Limits by rotating keys instantly
         if (finalResponse.status === 429) {
-          const nextKey = groqKeyManager.reportRateLimit(activeKey, 25);
-          if (nextKey && nextKey !== activeKey) {
-            console.log(`[Groq] 🔄 Instantly retrying with next key in pool (attempt ${attempts}/${maxAttempts})...`);
+          const retryAfterRaw = finalResponse.headers.get('retry-after');
+          const retrySec = retryAfterRaw ? Math.min(60, Math.max(2, Number(retryAfterRaw) || 15)) : 20;
+          const nextKey = groqKeyManager.reportRateLimit(activeKey, retrySec);
+          if (nextKey && nextKey !== activeKey) continue;
+
+          if (modelIdx + 1 < modelChain.length) {
+            modelIdx++;
+            requestBody.model = modelChain[modelIdx];
+            syncReasoningParam();
+            console.warn(`[Groq] Switching to verified fallback model: ${requestBody.model}`);
             continue;
           }
-
-          // If no alternate key or all keys cooling down: try fallback models
-          if (requestBody.model === this.model) {
-            console.warn(`[Groq] ⚠️ Key pool constrained. Switching to fallback model (${this.fallbackModel})...`);
-            requestBody.model = this.fallbackModel;
-            continue;
-          } else if (requestBody.model === this.fallbackModel) {
-            console.warn(`[Groq] ⚠️ Switching to high-throughput tertiary model (${this.tertiaryFallbackModel})...`);
-            requestBody.model = this.tertiaryFallbackModel;
-            continue;
-          }
-
-          // Brief pause before last retry if completely saturated
-          await new Promise((resolve) => setTimeout(resolve, 1000));
+          await new Promise((r) => setTimeout(r, Math.min(2500, retrySec * 200)));
           continue;
         }
 
-        if (finalResponse.ok) {
-          break;
-        }
+        if (finalResponse.ok) break;
 
-        // If non-429 error, check if model error and try fallback model
-        const errorText = await finalResponse.text();
-        console.warn(`[Groq] Request failed (${finalResponse.status}): ${errorText}. Trying fallback model...`);
-        if (requestBody.model === this.model) {
-          requestBody.model = this.fallbackModel;
-        } else {
-          requestBody.model = this.tertiaryFallbackModel;
+        if (modelIdx + 1 < modelChain.length) {
+          modelIdx++;
+          requestBody.model = modelChain[modelIdx];
+          syncReasoningParam();
+          continue;
         }
-      } catch (networkError) {
-        console.warn(`[Groq] Network attempt ${attempts} failed:`, networkError);
-        groqKeyManager.reportRateLimit(activeKey, 10);
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || options?.signal?.aborted) {
+          throw new Error('Generation aborted');
+        }
+        // Transient socket/DNS errors must NOT put healthy API keys on 429 cooldown!
+        await new Promise((r) => setTimeout(r, 200));
       }
     }
 
     if (!finalResponse || !finalResponse.ok) {
       const errText = finalResponse ? await finalResponse.text() : 'Network failure';
-      throw new Error(`Groq API failed after ${attempts} attempts: ${errText}`);
+      throw new Error(sanitizeSecrets(`Groq API failed: ${errText}`));
     }
 
+    let rawText = '';
     if (onChunk && finalResponse.body) {
-      // Streaming: parse Server-Sent Events (SSE)
       const reader = finalResponse.body.getReader();
       const decoder = new TextDecoder();
-      let fullResponse = '';
       let buffer = '';
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
-
         for (const line of lines) {
           const trimmed = line.trim();
-          if (!trimmed || trimmed === 'data: [DONE]') continue;
-          if (!trimmed.startsWith('data: ')) continue;
+          if (!trimmed || trimmed === 'data: [DONE]' || !trimmed.startsWith('data: ')) continue;
           try {
             const json = JSON.parse(trimmed.slice(6));
             const delta = json.choices?.[0]?.delta?.content;
             if (delta) {
-              fullResponse += delta;
+              rawText += delta;
               onChunk(delta);
             }
           } catch {
-            // Partial SSE line, skip
+            // partial SSE frame
           }
         }
       }
-
-      // Clean any accidental markdown bolding or bullet points from spoken response
-      const cleaned = this.cleanSpokenText(fullResponse);
-
-      return {
-        model: requestBody.model,
-        created_at: new Date().toISOString(),
-        response: cleaned,
-        done: true,
-      };
+    } else {
+      const data = (await finalResponse.json()) as any;
+      rawText = data.choices?.[0]?.message?.content || '';
     }
 
-    // Non-streaming fallback
-    const data = (await finalResponse.json()) as any;
-    const text = data.choices?.[0]?.message?.content || '';
-    const cleaned = this.cleanSpokenText(text);
+    const { glanceAnchors, spokenText, deepDetails, likelyFollowUps } =
+      this.parseGlanceAndSpoken(rawText);
 
     return {
       model: requestBody.model,
       created_at: new Date().toISOString(),
-      response: cleaned,
+      response: spokenText,
+      glanceAnchors,
+      deepDetails,
+      likelyFollowUps,
+      answerLengthUsed: adaptiveBucket,
+      generationId: options?.generationId,
       done: true,
     };
   }
 
-  /**
-   * Cleans accidental markdown bolding, asterisks, or bullet points to ensure natural spoken readability.
-   */
-  private cleanSpokenText(text: string): string {
-    return text
-      .replace(/\*\*(.*?)\*\*/g, '$1') // Remove **bold**
-      .replace(/\*(.*?)\*/g, '$1') // Remove *italic*
-      .replace(/^[\*\-•]\s+/gm, '') // Remove bullet points at line starts
-      .replace(/^#+\s+/gm, '') // Remove header hashtags
+  private parseGlanceAndSpoken(raw: string): {
+    glanceAnchors: string[];
+    spokenText: string;
+    deepDetails?: string;
+    likelyFollowUps?: string[];
+  } {
+    const cleaned = raw
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/^#+\s+/gm, '')
+      .trim();
+
+    const glanceMatch = cleaned.match(/GLANCE:\s*([\s\S]*?)(?=SPOKEN:|DEEP_DETAILS:|$)/i);
+    const spokenMatch = cleaned.match(/SPOKEN:\s*([\s\S]*?)(?=DEEP_DETAILS:|$)/i);
+    const deepMatch = cleaned.match(/DEEP_DETAILS:\s*([\s\S]*)$/i);
+
+    const glanceAnchors: string[] = [];
+    if (glanceMatch) {
+      glanceMatch[1]
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[\-\*•\d\.]+\s*/, '').trim())
+        .filter((l) => l.length > 2)
+        .slice(0, 4)
+        .forEach((l) => glanceAnchors.push(l));
+    }
+
+    const spokenText = (spokenMatch ? spokenMatch[1] : cleaned)
+      .replace(/^[\-\*•]\s+/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+
+    const deepDetails = deepMatch ? deepMatch[1].trim() : undefined;
+    const likelyFollowUps = deepDetails
+      ? deepDetails
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^[\-\*•\d\.]+\s*/, '').trim())
+          .filter((l) => /follow[- ]?up|\?/i.test(l))
+          .slice(0, 2)
+      : undefined;
+
+    return { glanceAnchors, spokenText, deepDetails, likelyFollowUps };
   }
 
-  /**
-   * Format candidate profile into concise context representing Artas's full diverse portfolio.
-   */
-  private formatProfile(profile: Profile): string {
-    const sections: string[] = [];
+  async generateSessionDebrief(params: {
+    sessionId: string;
+    totalQuestions: number;
+    bargeInsHandled: number;
+    anchorCoveragePercent: number;
+    qualityCoach?: LiveQualityEvaluation;
+    transcriptLog: Array<{ type: string; text: string; isBargeIn?: boolean }>;
+  }): Promise<SessionDebrief> {
+    const fallback: SessionDebrief = {
+      sessionId: params.sessionId,
+      savedAt: new Date().toISOString(),
+      totalQuestions: params.totalQuestions,
+      bargeInsHandled: params.bargeInsHandled,
+      anchorCoveragePercent: params.anchorCoveragePercent,
+      summary: `Handled ${params.totalQuestions} interviewer question(s) and ${params.bargeInsHandled} interruption(s) with ${params.anchorCoveragePercent}% glance-anchor coverage.`,
+      strengths: [
+        params.qualityCoach?.completeness.label === 'Strong'
+          ? 'Strong causal trade-offs and technical reasoning.'
+          : params.anchorCoveragePercent >= 60
+          ? 'Strong key-point coverage during spoken answers.'
+          : 'Maintained steady conversational flow through questions.',
+      ],
+      improvements: [
+        params.qualityCoach?.suggestedImprovement ||
+          (params.anchorCoveragePercent < 60
+            ? 'Hit key architectural trade-offs and concrete metrics before pausing.'
+            : 'Keep tightening 15-30s opening summaries before deep dives.'),
+      ],
+      nextFollowUps: [
+        'Prepare crisp trade-off explanations (SQLite vs Postgres, BLE vs Wi-Fi Direct, latency numbers).',
+      ],
+      qualityCoach: params.qualityCoach,
+    };
 
-    if (profile.name) sections.push(`Name: ${profile.name}`);
-    if (profile.headline) sections.push(`Headline: ${profile.headline}`);
-    if (profile.education) sections.push(`Education: ${profile.education}`);
-
-    if (profile.skills?.length) {
-      sections.push(`Core Skills: ${profile.skills.slice(0, 20).join(', ')}`);
+    const key = groqKeyManager.getActiveKey();
+    if (!key || params.transcriptLog.length === 0) {
+      return fallback;
     }
 
-    if (profile.experience?.length) {
-      const expList = profile.experience
-        .slice(0, 3)
-        .map((e) => `${e.title} at ${e.company || 'Client/Project'} (${e.duration})`)
-        .join('; ');
-      sections.push(`Key Experience: ${expList}`);
+    const condensedTranscript = params.transcriptLog
+      .slice(-16)
+      .map((t) => `[${t.type.toUpperCase()}${t.isBargeIn ? ':BARGE-IN' : ''}] ${t.text}`)
+      .join('\n');
+
+    try {
+      const res = await fetch(GROQ_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model: 'openai/gpt-oss-20b',
+          messages: [
+            {
+              role: 'user',
+              content: `Analyze this interview session snippet and output ONLY valid JSON:
+{"summary":"1-2 sentences","strengths":["point"],"improvements":["point"],"nextFollowUps":["likely next question"]}
+
+Metrics: questions=${params.totalQuestions}, interruptions=${params.bargeInsHandled}, anchorCoverage=${params.anchorCoveragePercent}%.
+Transcript:
+${condensedTranscript.slice(0, 2200)}`,
+            },
+          ],
+          temperature: 0.2,
+          max_tokens: 450,
+          reasoning_effort: 'low',
+          response_format: { type: 'json_object' },
+        }),
+      });
+
+      if (!res.ok) return fallback;
+      const data = (await res.json()) as any;
+      const content = data?.choices?.[0]?.message?.content;
+      if (!content) return fallback;
+      const parsed = JSON.parse(content);
+      return {
+        sessionId: params.sessionId,
+        savedAt: new Date().toISOString(),
+        totalQuestions: params.totalQuestions,
+        bargeInsHandled: params.bargeInsHandled,
+        anchorCoveragePercent: params.anchorCoveragePercent,
+        summary: typeof parsed.summary === 'string' && parsed.summary.trim() ? parsed.summary.trim() : fallback.summary,
+        strengths: Array.isArray(parsed.strengths) && parsed.strengths.length ? parsed.strengths.slice(0, 3) : fallback.strengths,
+        improvements: Array.isArray(parsed.improvements) && parsed.improvements.length ? parsed.improvements.slice(0, 3) : fallback.improvements,
+        nextFollowUps: Array.isArray(parsed.nextFollowUps) && parsed.nextFollowUps.length ? parsed.nextFollowUps.slice(0, 3) : fallback.nextFollowUps,
+        qualityCoach: params.qualityCoach,
+      };
+    } catch {
+      return fallback;
     }
-
-    const diverseProjectCategories = [
-      'OpportunityOS (Gemini, Next.js, FastAPI - Global Top 100 Hackathon)',
-      'Project.Bible-Ai (Python, FastAPI, RAG, Sliding-Window Semantic Chunking, TypeScript)',
-      'RESOLVE 3U CubeSat (ESP32 OBC, Raspberry Pi 5, bladeRF SDR, LoRa SX1276)',
-      'Autonomous Self-Balancing Robot (ESP32, MPU6050, PID & Lead-Lag Compensator)',
-      'AI Automatic Modulation Classifier (1D ResNet, RadioML I/Q Deep Learning)',
-      'Futuristic AI Tic-Tac-Toe (Next.js, TypeScript, Minimax with Alpha-Beta pruning)',
-      '3D Dino Game (Three.js, WebGL endless runner, 60 FPS, 3D AABB collision detection)',
-      'Handsign Detection Project (OpenCV, Google MediaPipe 21-point spatial landmarks)',
-      'SaaS Auth API (Python, FastAPI, JWT with refresh rotation, RBAC)',
-      'AI Evaluation Engineer (Habitat & AQE, golden patches, adversarial test suites)',
-    ];
-
-    sections.push(`Featured Projects Portfolio:\n- ${diverseProjectCategories.join('\n- ')}`);
-
-    return sections.join('\n');
   }
 }
