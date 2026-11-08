@@ -74,8 +74,9 @@ export function createMainWindow(isHeadless = false): BrowserWindow {
     }
   });
 
-  // Load content — Vite dev server in dev, built files in production
-  const isDev = !app.isPackaged;
+  // Load content — Vite dev server when NODE_ENV=development, else built dist/index.html
+  const isDev = process.env.NODE_ENV === 'development' && !app.isPackaged;
+  const distHtml = path.join(__dirname, '../../../dist/index.html');
 
   if (isDev) {
     const url = isHeadless ? 'http://localhost:5173/#/interview' : 'http://localhost:5173';
@@ -85,9 +86,9 @@ export function createMainWindow(isHeadless = false): BrowserWindow {
     }
   } else {
     if (isHeadless) {
-      mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'), { hash: '/interview' });
+      mainWindow.loadFile(distHtml, { hash: '/interview' });
     } else {
-      mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+      mainWindow.loadFile(distHtml);
     }
   }
 
