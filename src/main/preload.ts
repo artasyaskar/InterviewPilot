@@ -49,8 +49,8 @@ const electronAPI: ElectronAPI = {
   stopAudio: () =>
     ipcRenderer.invoke(IPC_CHANNELS.AUDIO_STOP),
 
-  sendAudioChunk: (chunk: ArrayBuffer) =>
-    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_CHUNK, chunk),
+  sendAudioChunk: (chunk: ArrayBuffer, meta?: import('../shared/types').AudioChunkMeta) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_CHUNK, chunk, meta),
 
   sendAudioLevel: (level: number) => ipcRenderer.send(IPC_CHANNELS.AUDIO_LEVEL, level),
   sendVadState: (state: string) => ipcRenderer.send('audio:vad_state', state),
@@ -81,9 +81,13 @@ const electronAPI: ElectronAPI = {
     IPC_CHANNELS.TRANSCRIPTION_ERROR
   ),
 
-  // --- Ollama ---
-  generateResponse: (prompt: string, context?: string, chatHistory?: any[]) =>
-    ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_GENERATE, prompt, context, chatHistory),
+  // --- Ollama / Groq Coach ---
+  generateResponse: (
+    prompt: string,
+    context?: string,
+    chatHistory?: any[],
+    options?: { includeScreen?: boolean; forceFreshScreen?: boolean }
+  ) => ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_GENERATE, prompt, context, chatHistory, options),
 
   checkOllamaHealth: () =>
     ipcRenderer.invoke(IPC_CHANNELS.OLLAMA_HEALTH),
@@ -94,11 +98,29 @@ const electronAPI: ElectronAPI = {
     return () => { ipcRenderer.removeListener('ollama:start', handler); };
   },
   onOllamaStream: createListener<string>(IPC_CHANNELS.OLLAMA_STREAM),
-  onOllamaDone: (callback: (data: string) => void) => {
-    const handler = (_event: any, data: string) => callback(data);
+  onOllamaDone: (callback: (data: any) => void) => {
+    const handler = (_event: any, data: any) => callback(data);
     ipcRenderer.on('ollama:done', handler);
     return () => { ipcRenderer.removeListener('ollama:done', handler); };
   },
+  onClaimCheckResult: createListener<any>(IPC_CHANNELS.CLAIM_CHECK_RESULT),
+
+  // --- Conversational Turn & Barge-In Controls ---
+  getTurnState: () => ipcRenderer.invoke(IPC_CHANNELS.TURN_GET_STATE),
+  onTurnStateUpdate: createListener<any>(IPC_CHANNELS.TURN_STATE_UPDATE),
+  setTurnPin: (pinned: boolean) => ipcRenderer.invoke(IPC_CHANNELS.TURN_SET_PIN, pinned),
+  setInterviewMode: (mode: any) => ipcRenderer.invoke(IPC_CHANNELS.TURN_SET_MODE, mode),
+  setAnswerLengthMode: (mode: any) => ipcRenderer.invoke(IPC_CHANNELS.TURN_SET_LENGTH_MODE, mode),
+  pivotLastAnswer: (action: any) => ipcRenderer.invoke(IPC_CHANNELS.TURN_PIVOT_ANSWER, action),
+  generateSessionSummary: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GENERATE_SUMMARY),
+  getConversationMemory: () => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_GET_SNAPSHOT),
+  getLatestQuality: () => ipcRenderer.invoke(IPC_CHANNELS.QUALITY_GET_LATEST),
+  onTranscriptStateUpdate: createListener<any>('transcript:stateUpdate'),
+  onQualityCoachUpdate: createListener<any>('quality:update'),
+  getChatHistory: () => ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_HISTORY),
+  resetChat: () => ipcRenderer.invoke(IPC_CHANNELS.CHAT_RESET),
+  onChatHistorySync: createListener<any[]>('chat:historySync'),
+  onChatReset: createListener<void>('chat:reset'),
 
   // --- Profile ---
   getProfile: () =>
@@ -136,6 +158,27 @@ const electronAPI: ElectronAPI = {
 
   onCodingStream: createListener<string>(IPC_CHANNELS.CODING_STREAM),
   onCodingResponse: createListener<any>(IPC_CHANNELS.CODING_RESPONSE),
+
+  // --- Live Screen Context & Session ---
+  getScreenContext: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SCREEN_GET_CONTEXT),
+  refreshScreenContext: (forceOcr = true) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SCREEN_REFRESH_CONTEXT, forceOcr),
+  onScreenContextUpdate: createListener<any>(IPC_CHANNELS.SCREEN_CONTEXT_UPDATED),
+  getSessionInfo: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_INFO),
+  openOnAndroidPhone: (url?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ADB_OPEN_COMPANION, url),
+  revokeMobileSessions: (all = true) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_REVOKE_TOKENS, all),
+  rotatePairingPin: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_ROTATE_PIN),
+  startAudioLoopback: (deviceIndex?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_LOOPBACK_START, deviceIndex),
+  stopAudioLoopback: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_LOOPBACK_STOP),
+  getAudioLoopbackStatus: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_LOOPBACK_STATUS),
 
   // --- Mobile Companion Server ---
   getMobileStatus: () =>
