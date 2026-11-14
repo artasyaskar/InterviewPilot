@@ -49,18 +49,19 @@ export function useOllama(): UseOllamaReturn {
     }
   }, []);
 
-  // Listen for broadcasted coach completion from host
+  // Listen for broadcasted coach completion from host (supports both string and OllamaResponse object)
   useEffect(() => {
     if ((window.electronAPI as any).onOllamaDone) {
-      const unsub = (window.electronAPI as any).onOllamaDone((fullText: string) => {
+      const unsub = (window.electronAPI as any).onOllamaDone((payload: any) => {
         setIsGenerating(false);
-        if (fullText) {
-          let cleanText = fullText;
-          const thinkMatch = cleanText.match(/<think>([\s\S]*?)(<\/think>|$)/);
-          if (thinkMatch) {
-            cleanText = cleanText.replace(thinkMatch[0], '').trimStart();
-          }
+        const text = typeof payload === 'string' ? payload : payload?.response;
+        if (typeof text === 'string' && text) {
+          const thinkMatch = text.match(/<think>([\s\S]*?)(<\/think>|$)/);
+          const cleanText = thinkMatch ? text.replace(thinkMatch[0], '').trimStart() : text;
           setSuggestion(cleanText);
+        }
+        if (payload && typeof payload === 'object' && payload.metrics) {
+          setMetrics(payload.metrics);
         }
       });
       return () => unsub();
