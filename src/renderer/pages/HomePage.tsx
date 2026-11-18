@@ -10,7 +10,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Profile, Session, MobileServerStatus } from '../../shared/types';
+import type {
+  AudioLoopbackStatus,
+  CompanionSessionInfo,
+  MobileServerStatus,
+  Profile,
+  ScreenContextEnvelope,
+  Session,
+} from '../../shared/types';
 
 interface HomePageProps {
   ollamaConnected: boolean;
@@ -21,20 +28,34 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [mobileStatus, setMobileStatus] = useState<MobileServerStatus | null>(null);
+  const [sessionInfo, setSessionInfo] = useState<CompanionSessionInfo | null>(null);
+  const [screenCtx, setScreenCtx] = useState<ScreenContextEnvelope | null>(null);
+  const [loopbackStatus, setLoopbackStatus] = useState<AudioLoopbackStatus | null>(null);
+  const [launchStatus, setLaunchStatus] = useState('');
+  const [securityNotice, setSecurityNotice] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [refreshingScreen, setRefreshingScreen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [p, s, m] = await Promise.all([
+        const [p, s, m, si, sc, lb] = await Promise.all([
           window.electronAPI.getProfile(),
           window.electronAPI.listSessions(),
           window.electronAPI.getMobileStatus ? window.electronAPI.getMobileStatus() : null,
+          window.electronAPI.getSessionInfo ? window.electronAPI.getSessionInfo() : null,
+          window.electronAPI.getScreenContext ? window.electronAPI.getScreenContext() : null,
+          window.electronAPI.getAudioLoopbackStatus
+            ? window.electronAPI.getAudioLoopbackStatus()
+            : null,
         ]);
         setProfile(p);
         setSessions(s);
         setMobileStatus(m);
+        setSessionInfo(si);
+        setScreenCtx(sc);
+        setLoopbackStatus(lb);
       } catch (error) {
         console.error('Failed to load home data:', error);
       } finally {
@@ -42,12 +63,72 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
       }
     };
     loadData();
+
+    const unsubScreen = window.electronAPI.onScreenContextUpdate?.((env) => {
+      setScreenCtx(env);
+    });
+    return () => {
+      unsubScreen?.();
+    };
   }, []);
 
   const handleCopyUrl = (url: string) => {
     navigator.clipboard.writeText(url);
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
+  };
+
+  const handleLaunchOnPhone = async () => {
+    setLaunchStatus('Launching on USB Android...');
+    try {
+      const res = await window.electronAPI.openOnAndroidPhone?.();
+      if (res && res.launched > 0) {
+        setLaunchStatus(`Opened on ${res.launched} USB phone(s)!`);
+      } else {
+        setLaunchStatus(res?.errors?.[0] || 'No USB Android ready.');
+      }
+    } catch (e: any) {
+      setLaunchStatus(e?.message || 'Launch failed');
+    }
+    setTimeout(() => setLaunchStatus(''), 4000);
+  };
+
+  const handleRefreshScreen = async () => {
+    setRefreshingScreen(true);
+    try {
+      const env = await window.electronAPI.refreshScreenContext?.(true);
+      if (env) setScreenCtx(env);
+    } finally {
+      setRefreshingScreen(false);
+    }
+  };
+
+  const handleRevokeSessions = async () => {
+    const res = await window.electronAPI.revokeMobileSessions?.(true);
+    const si = await window.electronAPI.getSessionInfo?.();
+    if (si) setSessionInfo(si);
+    setSecurityNotice(`Revoked ${res?.revoked ?? 0} mobile token(s).`);
+    setTimeout(() => setSecurityNotice(''), 4000);
+  };
+
+  const handleRotatePin = async () => {
+    const res = await window.electronAPI.rotatePairingPin?.();
+    const si = await window.electronAPI.getSessionInfo?.();
+    if (si) setSessionInfo(si);
+    setSecurityNotice(
+      res?.pairingPin ? `Rotated LAN PIN: ${res.pairingPin} (old tokens revoked)` : 'PIN rotated.'
+    );
+    setTimeout(() => setSecurityNotice(''), 5000);
+  };
+
+  const handleToggleLoopback = async () => {
+    if (loopbackStatus?.active) {
+      const st = await window.electronAPI.stopAudioLoopback?.();
+      if (st) setLoopbackStatus(st);
+    } else {
+      const st = await window.electronAPI.startAudioLoopback?.();
+      if (st) setLoopbackStatus(st);
+    }
   };
 
   if (loading) {
@@ -58,67 +139,108 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
     );
   }
 
-  const primaryMobileUrl = mobileStatus?.localUrls?.[1] || mobileStatus?.localUrls?.[0] || 'http://localhost:3000';
+  const primaryMobileUrl =
+    mobileStatus?.localUrls?.[0] || `http://localhost:${mobileStatus?.port || 3000}/#/companion`;
 
   return (
     <div className="animate-fade-in p-8">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-indigo-300">
+              🖥️ DESKTOP HOST / DEV MODE
+            </span>
+            <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[10px] text-sky-300">
+              {sessionInfo?.ragMode === 'hybrid_bm25_minilm'
+                ? `Hybrid BM25 + MiniLM (${sessionInfo.ragCoverage?.embedded || 0}/${sessionInfo.ragCoverage?.total || 0})`
+                : sessionInfo?.ragMode === 'hybrid_bm25_ollama'
+                ? 'Hybrid BM25 + Ollama'
+                : 'BM25 Lexical RAG'}
+            </span>
+          </div>
           <h1 className="text-3xl font-bold text-gradient">
             Welcome to InterviewPilot
           </h1>
           <p className="mt-1 text-slate-400">
-            Educational & Experimental AI Interview Assistant
+            Laptop-Side Intelligence + USB Mobile Companion Engine
           </p>
         </div>
       </div>
 
-      {/* Mobile Stealth Companion Card */}
+      {/* Mobile Companion & USB ADB Card */}
       <div className="mb-8 overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/40 via-surface-100/50 to-indigo-950/30 p-6 backdrop-blur shadow-xl">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-400 border border-emerald-500/30">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                MOBILE STEALTH ACTIVE
+                COMPANION ACTIVE ({mobileStatus?.bindMode === 'lan_pin' ? 'LAN PIN' : 'USB LOCALHOST'})
               </span>
               <span className="text-xs text-slate-400 font-medium">
-                {mobileStatus?.connectedClients || 0} device(s) connected
+                {mobileStatus?.connectedClients || 0} client(s) · Session {sessionInfo?.sessionId || mobileStatus?.sessionId || '...'}
               </span>
             </div>
             <h3 className="text-xl font-bold text-slate-100">
-              Run on Laptop Silently — View Everything on Phone
+              Laptop Understands Screen — Mobile Displays Everything
             </h3>
             <p className="text-sm text-slate-300 max-w-2xl">
-              Keep your laptop screen 100% clean during screen-sharing. Open this URL on your mobile browser (connect phone to same Wi-Fi / Hotspot):
+              Connect your Android phone via USB cable (`adb reverse` auto-bound per device) and open:
             </p>
+            {sessionInfo?.adbDevices && sessionInfo.adbDevices.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {sessionInfo.adbDevices.map((d) => (
+                  <span
+                    key={d.serial}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-mono border ${
+                      d.reverseBound
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                        : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    }`}
+                  >
+                    📱 {d.model} ({d.serial.slice(0, 8)}): {d.reverseBound ? 'USB_OK' : d.state}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div className="flex items-center rounded-xl bg-black/60 border border-surface-300/40 px-4 py-2.5 font-mono text-sm text-emerald-300 shadow-inner">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="flex items-center rounded-xl bg-black/60 border border-surface-300/40 px-3.5 py-2 font-mono text-xs text-emerald-300 shadow-inner">
               <span className="select-all">{primaryMobileUrl}</span>
             </div>
             <button
               onClick={() => handleCopyUrl(primaryMobileUrl)}
-              className="btn-secondary whitespace-nowrap px-4 py-2.5 text-sm font-semibold"
+              className="btn-secondary whitespace-nowrap px-3.5 py-2 text-xs font-semibold"
             >
-              {copiedUrl ? '✓ Copied!' : 'Copy Link'}
+              {copiedUrl ? '✓ Copied!' : 'Copy'}
+            </button>
+            <button
+              onClick={handleLaunchOnPhone}
+              className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 whitespace-nowrap"
+            >
+              📱 Open on Phone
             </button>
           </div>
         </div>
 
         <div className="mt-4 pt-4 border-t border-emerald-500/10 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-2">
-          <span>💡 <strong>Stealth Tip:</strong> Prop your smartphone directly beneath the laptop camera to maintain 100% natural eye contact.</span>
+          <span>
+            {launchStatus ? (
+              <strong className="text-emerald-300">{launchStatus}</strong>
+            ) : (
+              '💡 USB adb reverse opens http://localhost:3000 as a Secure Context with <1ms latency.'
+            )}
+          </span>
           <span className="font-mono bg-surface-300/20 px-2 py-0.5 rounded text-slate-300">
-            Headless mode: npm run dev -- --headless
+            Headless mode: npm run dev:stealth
           </span>
         </div>
       </div>
 
       {/* Status Cards */}
       <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Ollama Status */}
+        {/* Active AI Provider Status */}
         <div className="group rounded-xl border border-surface-300/50 bg-surface-50/50 p-5 backdrop-blur transition-all hover:border-accent/30 hover:bg-surface-100/50">
           <div className="flex items-center gap-3">
             <div
@@ -129,7 +251,7 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
               } animate-pulse-slow`}
             />
             <span className="text-sm font-medium text-slate-300">
-              Ollama Status
+              AI Engine ({(sessionInfo?.aiProvider || 'groq').toUpperCase()})
             </span>
           </div>
           <p
@@ -139,8 +261,8 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
           >
             {ollamaConnected ? 'Connected' : 'Disconnected'}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {ollamaConnected ? 'Ready for AI coaching' : 'Run: ollama serve'}
+          <p className="mt-1 text-xs text-slate-500 font-mono truncate">
+            {sessionInfo?.activeModel || 'Checking models...'}
           </p>
         </div>
 
@@ -200,6 +322,117 @@ export default function HomePage({ ollamaConnected }: HomePageProps) {
               ? `${profile.skills.length} skills listed`
               : 'Set up in Settings'}
           </p>
+        </div>
+      </div>
+
+      {/* Host Operations Grid: Live Screen, Security Controls, & WASAPI Loopback */}
+      <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {/* Live Screen Context Inspector */}
+        <div className="rounded-xl border border-surface-300/50 bg-surface-50/50 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-200">📸 Live Screen Context</span>
+            <button
+              onClick={() => void handleRefreshScreen()}
+              disabled={refreshingScreen}
+              className="rounded-lg bg-surface-200 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-surface-300 disabled:opacity-50"
+            >
+              {refreshingScreen ? 'Syncing...' : '🔄 Refresh'}
+            </button>
+          </div>
+          <div className="flex items-start gap-3">
+            <div className="h-16 w-28 shrink-0 overflow-hidden rounded border border-surface-300/40 bg-black">
+              {screenCtx?.screenshot?.thumbnail_data_url ? (
+                <img
+                  src={screenCtx.screenshot.thumbnail_data_url}
+                  alt="Desktop capture preview"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-[10px] text-slate-500">
+                  No Frame
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1 text-xs">
+              <p className="truncate font-semibold text-slate-200">
+                {screenCtx?.active_window?.title || 'Waiting for capture...'}
+              </p>
+              <p className="font-mono text-[11px] text-slate-400">
+                Seq #{screenCtx?.sequence_id ?? 0} · {screenCtx?.extraction_status || 'idle'}
+              </p>
+              {screenCtx?.warnings?.[0] && (
+                <p className="text-[10px] text-amber-300 line-clamp-2">{screenCtx.warnings[0]}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Security & Token Controls */}
+        <div className="rounded-xl border border-surface-300/50 bg-surface-50/50 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-200">🔒 Companion Security</span>
+            <span className="rounded bg-surface-200 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+              {sessionInfo?.activeTokensCount ?? 0} active token(s)
+            </span>
+          </div>
+          <div className="text-xs text-slate-400 space-y-1">
+            <div>
+              Mode: <span className="font-mono text-slate-200">{sessionInfo?.bindMode || 'usb_localhost'}</span>
+              {sessionInfo?.pairingPin && (
+                <> · PIN: <span className="font-mono font-bold text-emerald-300">{sessionInfo.pairingPin}</span></>
+              )}
+            </div>
+            {securityNotice && <div className="text-emerald-300 font-medium">{securityNotice}</div>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => void handleRotatePin()}
+              className="rounded-lg border border-surface-300/50 bg-surface-200 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-surface-300"
+            >
+              🔄 Rotate PIN
+            </button>
+            <button
+              onClick={() => void handleRevokeSessions()}
+              className="rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-500/25"
+            >
+              🛑 Revoke Sessions
+            </button>
+          </div>
+        </div>
+
+        {/* Windows WASAPI Loopback Audio (Channel A) */}
+        <div className="rounded-xl border border-surface-300/50 bg-surface-50/50 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-200">🎧 Interviewer Audio (Channel A)</span>
+            <span
+              className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
+                loopbackStatus?.active
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-surface-200 text-slate-400'
+              }`}
+            >
+              {loopbackStatus?.active ? 'CAPTURING' : 'IDLE'}
+            </span>
+          </div>
+          <div className="text-xs text-slate-400 space-y-1">
+            <p className="truncate font-mono text-[11px] text-slate-300">
+              {loopbackStatus?.deviceName || 'Windows WASAPI Loopback'}
+            </p>
+            <p>
+              Backend: <span className="font-mono">{loopbackStatus?.backend || 'ready'}</span> · Segments:{' '}
+              {loopbackStatus?.segmentsCaptured ?? 0}
+            </p>
+          </div>
+          <button
+            onClick={() => void handleToggleLoopback()}
+            className={`w-full rounded-lg py-1.5 text-xs font-bold ${
+              loopbackStatus?.active
+                ? 'bg-red-500/80 text-white hover:bg-red-500'
+                : 'bg-sky-600/80 text-white hover:bg-sky-600'
+            }`}
+          >
+            {loopbackStatus?.active ? '⏹ Stop WASAPI Loopback' : '🎧 Start WASAPI Loopback'}
+          </button>
         </div>
       </div>
 
