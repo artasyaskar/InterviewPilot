@@ -78,18 +78,28 @@ export default function InterviewPage() {
   const isCandidateTurn = Boolean(ollama.suggestion && ollama.suggestion.trim().length > 10 && !ollama.isGenerating);
 
   const lastGenerationTimeRef = useRef<number>(0);
+  const stitchBufferRef = useRef<string>('');
+  const stitchResetTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // ── VAD Segment Handler ────────────────────────────────────────────────
+  // ── VAD Segment Handler (Server TurnEngine + Fallback Stitcher) ───
   const handleVoiceSegment = useCallback(
-    (transcribedText: string) => {
+    (transcribedText: string, meta?: any) => {
       const clean = transcribedText.trim();
       if (!clean) return;
 
-      // 1. Strip punctuation-only snippets
+      // When main process ConversationTurnManager already routed & dispatched this audio chunk,
+      // avoid firing a duplicate AI generation call from the renderer!
+      if (meta?.handledByServer) {
+        if (meta.role === 'question') {
+          setCurrentQuestion(clean);
+          setActiveQuestion(clean);
+        }
+        return;
+      }
+
       const alphanumeric = clean.replace(/[^a-zA-Z0-9]/g, '');
       if (alphanumeric.length === 0) return;
 
-      // 2. Filter known Whisper acoustic hallucinations on background noise/hum
       const lower = clean.toLowerCase();
       const hallucinationPatterns = [
         /\b(cha\s*cha)\b/i,
@@ -99,63 +109,54 @@ export default function InterviewPage() {
         /\b(subtitles by|thanks for watching)\b/i,
       ];
       for (const pat of hallucinationPatterns) {
-        if (pat.test(lower)) {
-          console.log(`[InterviewPage] 🔇 Ignored Whisper acoustic hallucination: "${clean}"`);
-          return;
-        }
+        if (pat.test(lower)) return;
       }
 
-      // 3. Intelligent Role & Echo Classification
       const classification = classifyUtterance(transcribedText, {
         activeSuggestion: ollama.suggestion,
         activeQuestion: activeQuestion,
         hasActiveSuggestion: Boolean(ollama.suggestion && ollama.suggestion.trim().length > 10),
+        phase: ollama.isGenerating ? 'AI_GENERATING' : isCandidateTurn ? 'CANDIDATE_ANSWERING' : 'LISTENING',
       });
 
-      console.log(
-        `[InterviewPage] 🗣️ Segment classified as: ${classification.role.toUpperCase()} (confidence: ${classification.confidence}, reason: ${classification.reason})`
-      );
-
-      // Ignore noise or filler segments completely
-      if (classification.role === 'filler') {
-        console.log(`[InterviewPage] 🤫 Ignored filler/noise snippet: "${clean}"`);
-        return;
-      }
+      if (classification.role === 'filler') return;
 
       if (classification.role === 'answer') {
-        // Candidate speaking or reading their answer!
-        // Record under Candidate badge in live transcript and preserve AI suggestion on screen
         transcription.addVoiceAnswer(transcribedText);
-        console.log('[InterviewPage] 🔒 Candidate answer detected — AI Coach response preserved on screen.');
         return;
       }
 
-      // 4. Rate-limit & generation debounce guard:
-      // Don't fire if already generating, or if triggered within 2.5s
+      const questionToRun = classification.extractedQuestion || clean;
+
+      // Stitch mid-question pause continuations within 2.5s instead of dropping Part 2!
       const now = Date.now();
-      if (ollama.isGenerating) {
-        console.log(`[InterviewPage] ⏳ Generation already active, skipping new question trigger: "${clean}"`);
-        return;
-      }
-      if (now - lastGenerationTimeRef.current < 2500) {
-        console.log(`[InterviewPage] ⏳ Debounce active (${now - lastGenerationTimeRef.current}ms < 2500ms), skipping: "${clean}"`);
-        return;
-      }
+      const isContinuation =
+        !classification.isBargeIn &&
+        Boolean(stitchBufferRef.current) &&
+        now - lastGenerationTimeRef.current < 2500;
 
-      // 5. Genuine Interviewer Question
+      const mergedQuestion = isContinuation
+        ? `${stitchBufferRef.current} ${questionToRun}`
+        : questionToRun;
+
+      stitchBufferRef.current = mergedQuestion;
+      if (stitchResetTimerRef.current) clearTimeout(stitchResetTimerRef.current);
+      stitchResetTimerRef.current = setTimeout(() => {
+        stitchBufferRef.current = '';
+      }, 2600);
+
       lastGenerationTimeRef.current = now;
-      transcription.addVoiceQuestion(transcribedText);
-      setCurrentQuestion(transcribedText);
-      setActiveQuestion(transcribedText);
+      transcription.addVoiceQuestion(questionToRun);
+      setCurrentQuestion(mergedQuestion);
+      setActiveQuestion(mergedQuestion);
 
-      // Trigger AI answer generation for the new question immediately
       const recentContext = transcription.transcript
         .slice(-4)
         .map((e) => e.text)
         .join(' ');
-      ollama.generateSuggestion(transcribedText, recentContext, chatHistory);
+      ollama.generateSuggestion(mergedQuestion, recentContext, chatHistory);
     },
-    [transcription, ollama, activeQuestion, chatHistory]
+    [transcription, ollama, activeQuestion, chatHistory, isCandidateTurn]
   );
 
   const audio = useAudio(handleVoiceSegment);
@@ -364,9 +365,9 @@ export default function InterviewPage() {
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="flex flex-1 gap-4 overflow-hidden p-4">
-        <div className="min-w-0 flex-1">
+      {/* Main Content (Responsive stack on mobile, split on desktop) */}
+      <div className="flex flex-1 flex-col lg:flex-row gap-4 overflow-y-auto lg:overflow-hidden p-4">
+        <div className="min-w-0 min-h-[220px] flex-1">
           <TranscriptPanel
             transcript={transcription.transcript}
             currentText={transcription.currentText}
@@ -374,7 +375,7 @@ export default function InterviewPage() {
           />
         </div>
 
-        <div className="w-96 shrink-0 flex flex-col gap-4 overflow-y-auto pr-1">
+        <div className="w-full lg:w-96 shrink-0 flex flex-col gap-4 lg:overflow-y-auto pr-1">
           <SuggestionsPanel
             suggestion={ollama.suggestion}
             isGenerating={ollama.isGenerating}
