@@ -14,6 +14,7 @@ import Sidebar from './components/Sidebar';
 import StatusBar from './components/StatusBar';
 import HomePage from './pages/HomePage';
 import InterviewPage from './pages/InterviewPage';
+import MobileCompanionPage from './pages/MobileCompanionPage';
 import SettingsPage from './pages/SettingsPage';
 import ResearchPage from './pages/ResearchPage';
 import ProjectsPage from './pages/ProjectsPage';
@@ -25,6 +26,11 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [ollamaConnected, setOllamaConnected] = useState(false);
+
+  const isMobileBrowser =
+    typeof window !== 'undefined' &&
+    !window.location.protocol.startsWith('file') &&
+    window.innerWidth < 900;
 
   // Load settings on mount
   useEffect(() => {
@@ -39,7 +45,7 @@ export default function App() {
     loadSettings();
   }, []);
 
-  // Periodic Ollama health check (every 15 seconds)
+  // Periodic AI health check (every 15 seconds)
   useEffect(() => {
     const checkHealth = async () => {
       try {
@@ -57,43 +63,54 @@ export default function App() {
 
   return (
     <HashRouter>
-      <div className="flex h-screen w-screen overflow-hidden bg-[#0a0a12]">
-        {/* Sidebar Navigation */}
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+      <Routes>
+        <Route path="/companion" element={<MobileCompanionPage />} />
+        <Route
+          path="*"
+          element={
+            <div className="flex h-screen w-screen overflow-hidden bg-[#0a0a12]">
+              <Sidebar
+                collapsed={sidebarCollapsed}
+                onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+              />
+
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <main className="flex-1 overflow-auto">
+                  <Routes>
+                    <Route
+                      path="/"
+                      element={
+                        isMobileBrowser ? (
+                          <Navigate to="/companion" replace />
+                        ) : (
+                          <HomePage ollamaConnected={ollamaConnected} />
+                        )
+                      }
+                    />
+                    <Route path="/interview" element={<InterviewPage />} />
+                    <Route
+                      path="/settings"
+                      element={
+                        <SettingsPage
+                          settings={settings}
+                          onSettingsChange={setSettings}
+                        />
+                      }
+                    />
+                    <Route path="/projects" element={<ProjectsPage />} />
+                    <Route path="/star-stories" element={<StarStoriesPage />} />
+                    <Route path="/research" element={<ResearchPage />} />
+                    <Route path="/target-job" element={<TargetJobPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </main>
+
+                <StatusBar ollamaConnected={ollamaConnected} />
+              </div>
+            </div>
+          }
         />
-
-        {/* Main Content Area */}
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <main className="flex-1 overflow-auto">
-            <Routes>
-              <Route
-                path="/"
-                element={<HomePage ollamaConnected={ollamaConnected} />}
-              />
-              <Route path="/interview" element={<InterviewPage />} />
-              <Route
-                path="/settings"
-                element={
-                  <SettingsPage
-                    settings={settings}
-                    onSettingsChange={setSettings}
-                  />
-                }
-              />
-              <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/star-stories" element={<StarStoriesPage />} />
-              <Route path="/research" element={<ResearchPage />} />
-              <Route path="/target-job" element={<TargetJobPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-
-          {/* Global Status Bar */}
-          <StatusBar ollamaConnected={ollamaConnected} />
-        </div>
-      </div>
+      </Routes>
     </HashRouter>
   );
 }
