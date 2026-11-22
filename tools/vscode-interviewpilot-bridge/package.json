@@ -1,0 +1,24 @@
+{
+  "name": "interviewpilot-editor-bridge",
+  "displayName": "InterviewPilot Editor Bridge",
+  "description": "Optional local companion bridge pushing active VS Code / Antigravity editor code, language, cursor line, and diagnostics to InterviewPilot on localhost.",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "InterviewPilot Bridge",
+      "properties": {
+        "interviewpilot.port": {
+          "type": "number",
+          "default": 3000,
+          "description": "Local InterviewPilot server port"
+        }
+      }
+    }
+  }
+}
