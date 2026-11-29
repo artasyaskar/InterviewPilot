@@ -11,9 +11,13 @@
     "dev:electron": "wait-on tcp:5173 && cross-env NODE_ENV=development electron .",
     "dev": "npm run dev:main && concurrently -k \"npm run dev:vite\" \"npm run dev:electron\"",
     "dev:stealth": "npm run dev:main && concurrently -k \"npm run dev:vite\" \"wait-on tcp:5173 && cross-env NODE_ENV=development electron . --headless\"",
+    "companion": "powershell -ExecutionPolicy Bypass -File scripts/start-companion.ps1",
+    "setup:whisper": "powershell -ExecutionPolicy Bypass -File scripts/setup-local-whisper.ps1",
     "build": "tsc -p tsconfig.main.json && vite build",
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",
+    "test": "npm run build:main && node --test tests/*.test.mjs",
+    "eval": "npm run build:main && node scripts/run-eval-benchmark.mjs",
     "package": "npm run build && electron-builder --config electron-builder.json",
     "lint": "eslint src --ext .ts,.tsx"
   },
