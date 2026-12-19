@@ -8,13 +8,14 @@ AI-powered interview practice assistant with real-time audio processing, speech-
 
 ## Features
 
-- 🎤 **Real-time Audio Capture** — Microphone access with Web Audio API, live level visualization, chunked recording
-- 🗣️ **Speech-to-Text** — Local transcription via Faster-Whisper (Python), streaming results with confidence scores
-- 🤖 **AI Coaching** — Local LLM suggestions via Ollama with profile-aware STAR-format responses
-- 📺 **Capture Research** — Explore Electron's `setContentProtection()`, `desktopCapturer`, and `screen` APIs
-- 🔒 **Secure Architecture** — `contextIsolation: true`, `nodeIntegration: false`, typed IPC via preload bridge
-- 🪟 **Multi-Window** — Main window + coach overlay window with secondary monitor support
-- 💾 **Local Storage** — JSON file persistence for profiles, settings, and session history
+- 🎤 **Dual-Channel Audio Capture** — Separate Windows WASAPI speaker loopback (`Channel A`) and candidate microphone (`Channel B`) with PCM cross-correlation echo suppression
+- 🗣️ **Hybrid Speech-to-Text** — Groq `whisper-large-v3-turbo` / `whisper-large-v3` with automatic offline `faster-whisper` fallback (`npm run setup:whisper`)
+- 🧠 **Real-Time Turn & RAG Engine** — Adaptive endpointing, barge-in fencing, hybrid BM25 + MiniLM ONNX retrieval, and anti-hallucination claim verification
+- 📱 **USB Android Companion** — Persistent headless companion mode (`npm run companion`) over ADB reverse port forwarding with 180° flip UI & smart scrolling
+- 🤖 **AI Coaching** — Multi-key Groq pool (`openai/gpt-oss-120b`) or local Ollama suggestions with STAR-format delivery
+- 📊 **Session Observability** — Rolling ASR/LLM p50/p95 latency, channel health, and acceptance gates via `GET /api/metrics`
+- 📺 **WinRT Screen & Editor Context** — Native Windows OCR (`Windows.Media.Ocr`), 16x16 tile diffing, and VS Code bridge context synchronization
+- 🔒 **Secure Architecture** — `contextIsolation: true`, `nodeIntegration: false`, token-authenticated mobile HTTP/WebSocket bridge, and secret masking
 
 ---
 
@@ -82,7 +83,11 @@ This starts:
 | Script | Description |
 |---|---|
 | `npm run dev` | Start development mode (Vite + Electron) |
+| `npm run companion` | Start headless USB Android companion engine on `:3000` |
+| `npm run setup:whisper` | Cache offline `faster-whisper` model (`tiny.en`) with byte-range resume |
 | `npm run build` | Build main process + renderer for production |
+| `npm run test` | Compile main process and run all `node --test` suites |
+| `npm run eval` | Run automated end-to-end conversational grounding evaluation |
 | `npm run package` | Build and package with electron-builder |
 | `npm run lint` | Run ESLint on all source files |
 | `npm run dev:vite` | Start Vite dev server only |
